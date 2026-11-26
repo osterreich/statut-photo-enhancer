@@ -7,6 +7,7 @@ type JobSummary = {
   completedPhotos: number;
   createdAt: string;
   failedPhotos: number;
+  freeBeta: boolean;
   jobId: string;
   orderStatus: string | null;
   photos: {
@@ -24,6 +25,7 @@ type JobsResponse = {
 
 type CheckoutResponse = {
   checkoutUrl?: string;
+  freeBeta?: boolean;
   message?: string;
   orderStatus?: string;
 };
@@ -69,6 +71,12 @@ export function JobList() {
         method: "POST",
       });
       const result = (await response.json()) as CheckoutResponse;
+
+      if (result.orderStatus === "paid") {
+        window.dispatchEvent(new Event("photo-enhancer:jobs-changed"));
+        setCheckoutJobId(null);
+        return;
+      }
 
       if (!response.ok || !result.checkoutUrl) {
         throw new Error(result.message ?? "Checkout could not be started");
@@ -272,6 +280,8 @@ export function JobList() {
                       ? "Opening checkout…"
                       : job.orderStatus === "pending"
                         ? "Continue to payment"
+                      : job.freeBeta
+                        ? "Download for free"
                         : "Download for $5"}
                   </button>
                 ))}

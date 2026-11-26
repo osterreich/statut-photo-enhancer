@@ -18,6 +18,7 @@ import {
   createPresignedUpload,
 } from "@/lib/s3-upload-service";
 import { getSessionOwner } from "@/lib/session";
+import { isFreeBetaEnabled } from "@/lib/feature-flags";
 
 type CreateJobPhotoRequest = {
   contentType?: unknown;
@@ -58,6 +59,7 @@ export async function GET() {
           completedPhotos: job.completedPhotos,
           createdAt: job.createdAt,
           failedPhotos: job.failedPhotos,
+          freeBeta: isFreeBetaEnabled(),
           jobId: job.jobId,
           canDownload: order?.status === "paid",
           orderStatus: order?.status ?? null,

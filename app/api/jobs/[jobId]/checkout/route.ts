@@ -3,9 +3,11 @@ import { randomUUID } from "node:crypto";
 import {
   createOrder,
   getOrderForJob,
+  markOrderPaid,
   resetOrderForCheckout,
   setCheckoutSession,
 } from "@/lib/order-repository";
+import { isFreeBetaEnabled } from "@/lib/feature-flags";
 import { getJobForOwner } from "@/lib/job-repository";
 import { ORDER_STATUSES } from "@/lib/order-types";
 import { getStripeClient } from "@/lib/stripe-client";
@@ -36,13 +38,35 @@ export async function POST(
     );
   }
 
-  const stripe = getStripeClient();
-  const stripeConfig = getStripeConfig();
   let order = await getOrderForJob(jobId);
 
   if (order?.status === ORDER_STATUSES.PAID) {
     return Response.json({ orderStatus: ORDER_STATUSES.PAID }, { status: 200 });
   }
+
+  if (isFreeBetaEnabled()) {
+    if (!order) {
+      order = await createOrder({
+        amount: 0,
+        currency: "usd",
+        expiresAt: Math.floor(Date.now() / 1000) + ORDER_RETENTION_SECONDS,
+        jobId,
+        orderId: randomUUID(),
+        ownerId: owner.ownerId,
+        ownerType: owner.ownerType,
+      });
+    }
+
+    await markOrderPaid({ jobId, orderId: order.orderId });
+
+    return Response.json({
+      freeBeta: true,
+      orderStatus: ORDER_STATUSES.PAID,
+    });
+  }
+
+  const stripe = getStripeClient();
+  const stripeConfig = getStripeConfig();
 
   if (order?.status === ORDER_STATUSES.PENDING && order.checkoutUrl) {
     if (order.stripeCheckoutSessionId) {
