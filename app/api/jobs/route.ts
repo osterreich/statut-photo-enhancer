@@ -27,10 +27,13 @@ type CreateJobPhotoRequest = {
 };
 
 type CreateJobRequest = {
+  additionalPrompt?: unknown;
   photos?: unknown;
+  removeConstructionDebris?: unknown;
 };
 
 const JOB_RETENTION_SECONDS = 3 * 24 * 60 * 60;
+const MAX_ADDITIONAL_PROMPT_LENGTH = 1_000;
 
 class JobRequestError extends Error {}
 
@@ -117,6 +120,22 @@ export async function POST(request: Request) {
       );
     }
 
+    const additionalPrompt =
+      typeof payload.additionalPrompt === "string"
+        ? payload.additionalPrompt.trim()
+        : "";
+    const removeConstructionDebris =
+      payload.removeConstructionDebris === true;
+
+    if (additionalPrompt.length > MAX_ADDITIONAL_PROMPT_LENGTH) {
+      return Response.json(
+        {
+          message: `Additional instructions must be ${MAX_ADDITIONAL_PROMPT_LENGTH} characters or fewer`,
+        },
+        { status: 400 },
+      );
+    }
+
     const photos = payload.photos.map((value, index) => {
       if (!isPhotoRequest(value)) {
         throw new JobRequestError(`Invalid photo at index ${index}`);
@@ -153,10 +172,12 @@ export async function POST(request: Request) {
     const owner = await getSessionOwner();
 
     await createJob({
+      additionalPrompt: additionalPrompt || undefined,
       expiresAt: Math.floor(Date.now() / 1000) + JOB_RETENTION_SECONDS,
       jobId,
       ownerId: owner.ownerId,
       ownerType: owner.ownerType,
+      removeConstructionDebris,
       totalPhotos: photos.length,
     });
 

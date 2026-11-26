@@ -33,10 +33,12 @@ type PhotoItem = PhotoRecord & {
 };
 
 type CreateJobInput = {
+  additionalPrompt?: string;
   expiresAt: number;
   jobId: string;
   ownerId: string;
   ownerType: JobOwner["ownerType"];
+  removeConstructionDebris?: boolean;
   totalPhotos: number;
 };
 
@@ -106,10 +108,12 @@ function toPhotoRecord(item: PhotoItem): PhotoRecord {
 }
 
 export async function createJob({
+  additionalPrompt,
   expiresAt,
   jobId,
   ownerId,
   ownerType,
+  removeConstructionDebris,
   totalPhotos,
 }: CreateJobInput): Promise<JobRecord> {
   if (!Number.isSafeInteger(totalPhotos) || totalPhotos <= 0) {
@@ -134,6 +138,8 @@ export async function createJob({
     failedPhotos: 0,
     GSI1PK: ownerIndexKey({ ownerId, ownerType }),
     GSI1SK: `${timestamp}#${jobId}`,
+    ...(additionalPrompt ? { additionalPrompt } : {}),
+    ...(removeConstructionDebris ? { removeConstructionDebris: true } : {}),
     jobId,
     ownerId,
     ownerType,

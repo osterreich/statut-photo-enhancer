@@ -108,6 +108,8 @@ export async function processJob(jobId: string): Promise<void> {
             fileName:
               photo.originalKey.split("/").pop() ?? `${photo.photoId}.image`,
             image: original,
+            additionalPrompt: result.job.additionalPrompt,
+            removeConstructionDebris: result.job.removeConstructionDebris,
           })
         : await sharp(original).png().toBuffer();
       const preview = await createPreview(enhancedImage);

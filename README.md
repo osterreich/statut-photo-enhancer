@@ -19,9 +19,16 @@ The browser sends image bodies directly to S3, so AWS credentials and large
 file bodies are never sent through Next.js or Amplify.
 
 Each photo is first edited with OpenAI using `OPENAI_IMAGE_EDIT_PROMPT` and
-then passed to Sharp to create the watermarked preview. The OpenAI result is
+then passed to Sharp to create the watermarked preview. When
+`AI_PROCESSING_ENABLED` is enabled, the upload form also accepts optional
+per-job additional instructions, such as replacing the sky or straightening
+perspective. The configured `OPENAI_IMAGE_EDIT_PROMPT` is always preserved;
+these instructions are appended to it and applied to every photo in that job. The OpenAI result is
 stored under `processed/jobs/.../result.png`; this is currently the result
 object referenced by the photo record.
+
+The upload form also has a “Remove construction debris” option. When selected,
+the server appends `OPENAI_CONSTRUCTION_DEBRIS_PROMPT` to the existing prompt.
 
 When a job is completed, the jobs list shows a `Download for $5` button. The
 button creates a Stripe-hosted Checkout Session; the application does not

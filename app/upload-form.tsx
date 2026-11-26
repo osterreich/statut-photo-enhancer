@@ -18,6 +18,8 @@ import {
   MAX_UPLOAD_SIZE_MB,
 } from "@/lib/upload-constants";
 
+const MAX_ADDITIONAL_PROMPT_LENGTH = 1_000;
+
 function getErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
 }
@@ -28,6 +30,9 @@ export function UploadForm() {
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadedCount, setUploadedCount] = useState(0);
+  const [additionalPrompt, setAdditionalPrompt] = useState("");
+  const [removeConstructionDebris, setRemoveConstructionDebris] =
+    useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const previewUrlsRef = useRef<FilePreview[]>([]);
   const [state, setState] = useState<UploadState>({
@@ -202,6 +207,8 @@ export function UploadForm() {
     try {
       const createJobResponse = await fetch("/api/jobs", {
         body: JSON.stringify({
+          additionalPrompt: additionalPrompt.trim() || undefined,
+          removeConstructionDebris,
           photos: selectedFiles.map((file) => ({
             contentType: file.type,
             fileName: file.name,
@@ -264,6 +271,8 @@ export function UploadForm() {
       clearPreviews();
       setSelectedFiles([]);
       setUploadedCount(0);
+      setAdditionalPrompt("");
+      setRemoveConstructionDebris(false);
       form.reset();
       window.dispatchEvent(new Event("photo-enhancer:jobs-changed"));
     } catch (error) {
@@ -291,6 +300,40 @@ export function UploadForm() {
         previews={previews}
         selectedFiles={selectedFiles}
       />
+
+      <div className="space-y-2">
+        <label
+          className="block text-sm font-medium text-zinc-800"
+          htmlFor="additional-prompt"
+        >
+          Additional instructions (optional)
+        </label>
+        <textarea
+          className="min-h-28 w-full resize-y rounded-2xl border border-zinc-200 bg-zinc-50 px-4 py-3 text-sm text-zinc-900 outline-none transition placeholder:text-zinc-400 focus:border-zinc-500 focus:bg-white"
+          disabled={isUploading}
+          id="additional-prompt"
+          maxLength={MAX_ADDITIONAL_PROMPT_LENGTH}
+          onChange={(event) => setAdditionalPrompt(event.target.value)}
+          placeholder="For example: replace the sky, straighten the perspective"
+          value={additionalPrompt}
+        />
+        <p className="text-xs text-zinc-400">
+          {additionalPrompt.length}/{MAX_ADDITIONAL_PROMPT_LENGTH}
+        </p>
+      </div>
+
+      <label className="flex cursor-pointer items-center gap-3 text-sm text-zinc-800">
+        <input
+          checked={removeConstructionDebris}
+          className="h-4 w-4 accent-zinc-950"
+          disabled={isUploading}
+          onChange={(event) =>
+            setRemoveConstructionDebris(event.target.checked)
+          }
+          type="checkbox"
+        />
+        <span>Remove construction debris</span>
+      </label>
 
       <UploadButton
         isUploading={isUploading}

@@ -32,21 +32,59 @@ function getImageEditPrompt(): string {
   return prompt;
 }
 
+function getConstructionDebrisPrompt(): string {
+  const prompt = process.env.OPENAI_CONSTRUCTION_DEBRIS_PROMPT?.trim();
+
+  if (!prompt) {
+    throw new Error(
+      "Missing required environment variable: OPENAI_CONSTRUCTION_DEBRIS_PROMPT",
+    );
+  }
+
+  return prompt;
+}
+
+function buildImageEditPrompt(
+  additionalPrompt?: string,
+  removeConstructionDebris = false,
+): string {
+  const existingPrompt = getImageEditPrompt();
+  const promptParts = [existingPrompt];
+
+  if (additionalPrompt?.trim()) {
+    promptParts.push(
+      `Additional user instructions for this image:\n${additionalPrompt.trim()}`,
+    );
+  }
+
+  if (removeConstructionDebris) {
+    promptParts.push(
+      `Additional requested edit:\n${getConstructionDebrisPrompt()}`,
+    );
+  }
+
+  return promptParts.join("\n\n");
+}
+
 export async function editPhotoWithOpenAI({
   contentType,
   fileName,
   image,
+  additionalPrompt,
+  removeConstructionDebris,
 }: {
+  additionalPrompt?: string;
   contentType: string;
   fileName: string;
   image: Buffer;
+  removeConstructionDebris?: boolean;
 }): Promise<Buffer> {
   const inputFile = await toFile(image, fileName, { type: contentType });
   const response = await getOpenAIClient().images.edit({
     image: inputFile,
     model: IMAGE_EDIT_MODEL,
     output_format: "png",
-    prompt: getImageEditPrompt(),
+    prompt: buildImageEditPrompt(additionalPrompt, removeConstructionDebris),
     quality: "high",
   });
   const imageBase64 = response.data?.[0]?.b64_json;

@@ -36,6 +36,8 @@ export type JobRecord = {
   jobId: string;
   ownerId: string;
   ownerType: JobOwnerType;
+  additionalPrompt?: string;
+  removeConstructionDebris?: boolean;
   status: JobStatus;
   totalPhotos: number;
   completedPhotos: number;
