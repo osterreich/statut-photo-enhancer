@@ -12,6 +12,7 @@ import {
 } from "@/lib/job-repository";
 import { JOB_STATUSES, PHOTO_STATUSES } from "@/lib/job-types";
 import { editPhotoWithOpenAI } from "@/lib/openai-image-service";
+import { isAIProcessingEnabled } from "@/lib/feature-flags";
 import {
   createPhotoPreviewKey,
   createPhotoResultKey,
@@ -101,12 +102,14 @@ export async function processJob(jobId: string): Promise<void> {
         photoId: photo.photoId,
       });
 
-      const enhancedImage = await editPhotoWithOpenAI({
-        contentType: photo.contentType,
-        fileName:
-          photo.originalKey.split("/").pop() ?? `${photo.photoId}.image`,
-        image: original,
-      });
+      const enhancedImage = isAIProcessingEnabled()
+        ? await editPhotoWithOpenAI({
+            contentType: photo.contentType,
+            fileName:
+              photo.originalKey.split("/").pop() ?? `${photo.photoId}.image`,
+            image: original,
+          })
+        : await sharp(original).png().toBuffer();
       const preview = await createPreview(enhancedImage);
 
       await Promise.all([
