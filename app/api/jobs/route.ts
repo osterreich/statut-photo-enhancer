@@ -59,6 +59,7 @@ export async function GET() {
           createdAt: job.createdAt,
           failedPhotos: job.failedPhotos,
           jobId: job.jobId,
+          canDownload: order?.status === "paid",
           orderStatus: order?.status ?? null,
           photos,
           status: job.status,

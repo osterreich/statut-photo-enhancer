@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 type JobSummary = {
+  canDownload: boolean;
   completedPhotos: number;
   createdAt: string;
   failedPhotos: number;
@@ -27,6 +28,15 @@ type CheckoutResponse = {
   orderStatus?: string;
 };
 
+type DownloadsResponse = {
+  downloads?: {
+    fileName: string;
+    photoId: string;
+    url: string;
+  }[];
+  message?: string;
+};
+
 async function fetchJobs(): Promise<JobSummary[]> {
   const response = await fetch("/api/jobs", { cache: "no-store" });
   const result = (await response.json()) as JobsResponse;
@@ -44,6 +54,11 @@ export function JobList() {
   const [isLoading, setIsLoading] = useState(true);
   const [checkoutJobId, setCheckoutJobId] = useState<string | null>(null);
   const [checkoutError, setCheckoutError] = useState("");
+  const [downloadJobId, setDownloadJobId] = useState<string | null>(null);
+  const [downloadLinks, setDownloadLinks] = useState<
+    Record<string, DownloadsResponse["downloads"]>
+  >({});
+  const [downloadError, setDownloadError] = useState("");
 
   async function startCheckout(jobId: string) {
     setCheckoutJobId(jobId);
@@ -67,6 +82,33 @@ export function JobList() {
           : "Checkout could not be started",
       );
       setCheckoutJobId(null);
+    }
+  }
+
+  async function loadDownloads(jobId: string) {
+    setDownloadJobId(jobId);
+    setDownloadError("");
+
+    try {
+      const response = await fetch(`/api/jobs/${jobId}/download`);
+      const result = (await response.json()) as DownloadsResponse;
+
+      if (!response.ok || !result.downloads) {
+        throw new Error(result.message ?? "Downloads could not be prepared");
+      }
+
+      setDownloadLinks((current) => ({
+        ...current,
+        [jobId]: result.downloads,
+      }));
+    } catch (downloadLoadError) {
+      setDownloadError(
+        downloadLoadError instanceof Error
+          ? downloadLoadError.message
+          : "Downloads could not be prepared",
+      );
+    } finally {
+      setDownloadJobId(null);
     }
   }
 
@@ -185,10 +227,40 @@ export function JobList() {
                 </div>
               )}
               {job.status === "completed" &&
-                (job.orderStatus === "paid" ? (
-                  <p className="mt-3 text-sm font-medium text-emerald-700">
-                    Paid
-                  </p>
+                (job.canDownload ? (
+                  <>
+                    <button
+                      className="mt-3 w-full rounded-full bg-zinc-950 px-4 py-2 text-sm font-medium text-white transition hover:bg-zinc-700 disabled:cursor-not-allowed disabled:bg-zinc-300"
+                      disabled={downloadJobId === job.jobId}
+                      onClick={() => loadDownloads(job.jobId)}
+                      type="button"
+                    >
+                      {downloadJobId === job.jobId
+                        ? "Preparing downloads…"
+                        : "Download photos"}
+                    </button>
+                    {downloadLinks[job.jobId] && (
+                      <ul className="mt-2 space-y-1 text-sm">
+                        {downloadLinks[job.jobId]?.map((download) => (
+                          <li key={download.photoId}>
+                            <a
+                              className="text-zinc-700 underline hover:text-zinc-950"
+                              href={download.url}
+                              rel="noreferrer"
+                              target="_blank"
+                            >
+                              {download.fileName}
+                            </a>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {job.orderStatus === "paid" && (
+                      <p className="mt-2 text-sm font-medium text-emerald-700">
+                        Paid
+                      </p>
+                    )}
+                  </>
                 ) : (
                   <button
                     className="mt-3 w-full rounded-full bg-zinc-950 px-4 py-2 text-sm font-medium text-white transition hover:bg-zinc-700 disabled:cursor-not-allowed disabled:bg-zinc-300"
@@ -208,6 +280,7 @@ export function JobList() {
         })}
       </ul>
       {checkoutError && <p className="text-sm text-red-600">{checkoutError}</p>}
+      {downloadError && <p className="text-sm text-red-600">{downloadError}</p>}
     </section>
   );
 }

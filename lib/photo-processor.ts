@@ -11,6 +11,7 @@ import {
   markPhotoProcessing,
 } from "@/lib/job-repository";
 import { JOB_STATUSES, PHOTO_STATUSES } from "@/lib/job-types";
+import { editPhotoWithOpenAI } from "@/lib/openai-image-service";
 import {
   createPhotoPreviewKey,
   createPhotoResultKey,
@@ -93,7 +94,6 @@ export async function processJob(jobId: string): Promise<void> {
       const original = await readS3Object(photo.originalKey);
       const resultKey = createPhotoResultKey({
         jobId,
-        originalKey: photo.originalKey,
         photoId: photo.photoId,
       });
       const previewKey = createPhotoPreviewKey({
@@ -101,19 +101,26 @@ export async function processJob(jobId: string): Promise<void> {
         photoId: photo.photoId,
       });
 
-      await writeS3Object({
-        body: original,
+      const enhancedImage = await editPhotoWithOpenAI({
         contentType: photo.contentType,
-        key: resultKey,
+        fileName:
+          photo.originalKey.split("/").pop() ?? `${photo.photoId}.image`,
+        image: original,
       });
+      const preview = await createPreview(enhancedImage);
 
-      const preview = await createPreview(original);
-
-      await writeS3Object({
-        body: preview,
-        contentType: "image/jpeg",
-        key: previewKey,
-      });
+      await Promise.all([
+        writeS3Object({
+          body: enhancedImage,
+          contentType: "image/png",
+          key: resultKey,
+        }),
+        writeS3Object({
+          body: preview,
+          contentType: "image/jpeg",
+          key: previewKey,
+        }),
+      ]);
 
       await markPhotoCompleted(jobId, photo.photoId, previewKey, resultKey);
     } catch (error) {

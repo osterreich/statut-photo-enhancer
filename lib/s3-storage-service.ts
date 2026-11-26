@@ -1,8 +1,4 @@
-import {
-  GetObjectCommand,
-  PutObjectCommand,
-  S3Client,
-} from "@aws-sdk/client-s3";
+import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 import { getUploadConfig } from "@/lib/upload-config";
@@ -25,22 +21,14 @@ export function getS3Client(): S3Client {
   return globalForS3.s3Client;
 }
 
-function getExtension(key: string): string {
-  const extension = key.slice(key.lastIndexOf("."));
-
-  return /^\.[a-z0-9]{1,10}$/i.test(extension) ? extension.toLowerCase() : ".jpg";
-}
-
 export function createPhotoResultKey({
   jobId,
-  originalKey,
   photoId,
 }: {
   jobId: string;
-  originalKey: string;
   photoId: string;
 }): string {
-  return `${RESULT_PREFIX}/${jobId}/${photoId}/result${getExtension(originalKey)}`;
+  return `${RESULT_PREFIX}/${jobId}/${photoId}/result.png`;
 }
 
 export function createPhotoPreviewKey({
@@ -93,6 +81,7 @@ export async function writeS3Object({
 export async function createS3DownloadUrl(
   key: string,
   expiresIn = 900,
+  downloadFileName?: string,
 ): Promise<string> {
   const config = getUploadConfig();
 
@@ -101,6 +90,9 @@ export async function createS3DownloadUrl(
     new GetObjectCommand({
       Bucket: config.bucketName,
       Key: key,
+      ResponseContentDisposition: downloadFileName
+        ? `attachment; filename="${downloadFileName.replace(/"/g, "")}"`
+        : undefined,
     }),
     { expiresIn },
   );

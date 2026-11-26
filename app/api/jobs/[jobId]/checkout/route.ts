@@ -108,6 +108,7 @@ export async function POST(
   }
 
   const checkoutSession = await stripe.checkout.sessions.create({
+    allow_promotion_codes: true,
     cancel_url: `${stripeConfig.appUrl}/?payment=cancelled&job_id=${encodeURIComponent(jobId)}`,
     client_reference_id: order.orderId,
     line_items: [{ price: stripeConfig.priceId, quantity: 1 }],
