@@ -1,6 +1,5 @@
 import OpenAI, { toFile } from "openai";
 
-const IMAGE_EDIT_PROMPT = "сделай студийнок фото, убери шумы, ничего не меняй";
 const IMAGE_EDIT_MODEL = "gpt-image-2.5-sunburst";
 
 const globalForOpenAI = globalThis as typeof globalThis & {
@@ -21,6 +20,18 @@ function getOpenAIClient(): OpenAI {
   return globalForOpenAI.openAIClient;
 }
 
+function getImageEditPrompt(): string {
+  const prompt = process.env.OPENAI_IMAGE_EDIT_PROMPT?.trim();
+
+  if (!prompt) {
+    throw new Error(
+      "Missing required environment variable: OPENAI_IMAGE_EDIT_PROMPT",
+    );
+  }
+
+  return prompt;
+}
+
 export async function editPhotoWithOpenAI({
   contentType,
   fileName,
@@ -35,7 +46,7 @@ export async function editPhotoWithOpenAI({
     image: inputFile,
     model: IMAGE_EDIT_MODEL,
     output_format: "png",
-    prompt: IMAGE_EDIT_PROMPT,
+    prompt: getImageEditPrompt(),
     quality: "high",
   });
   const imageBase64 = response.data?.[0]?.b64_json;

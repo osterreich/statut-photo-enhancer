@@ -4,7 +4,7 @@ Next.js application with an image-upload and enhancement flow. The current versi
 
 ## Local development
 
-1. Copy `.env.example` to `.env.local` and set the S3 bucket, region, DynamoDB table name, and `OPENAI_API_KEY`.
+1. Copy `.env.example` to `.env.local` and set the S3 bucket, region, DynamoDB table name, `OPENAI_API_KEY`, and `OPENAI_IMAGE_EDIT_PROMPT`.
 2. Make sure the AWS SDK can resolve credentials locally through the AWS CLI profile, IAM Identity Center, or environment variables.
 3. Start the app:
 
@@ -18,10 +18,8 @@ Open http://localhost:3000.
 The browser sends image bodies directly to S3, so AWS credentials and large
 file bodies are never sent through Next.js or Amplify.
 
-Each photo is first edited with OpenAI and then passed to Sharp to create the
-watermarked preview. The OpenAI edit prompt is currently hardcoded in
-`lib/openai-image-service.ts` as
-`сделай студийнок фото, убери шумы, ничего не меняй`. The OpenAI result is
+Each photo is first edited with OpenAI using `OPENAI_IMAGE_EDIT_PROMPT` and
+then passed to Sharp to create the watermarked preview. The OpenAI result is
 stored under `processed/jobs/.../result.png`; this is currently the result
 object referenced by the photo record.
 
