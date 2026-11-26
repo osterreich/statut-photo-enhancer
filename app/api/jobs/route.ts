@@ -18,7 +18,6 @@ import {
   createPresignedUpload,
 } from "@/lib/s3-upload-service";
 import { getSessionOwner } from "@/lib/session";
-import { createS3DownloadUrl } from "@/lib/s3-storage-service";
 
 type CreateJobPhotoRequest = {
   contentType?: unknown;
@@ -45,14 +44,15 @@ export async function GET() {
           getOrderForJob(job.jobId),
           getJobForOwner(job.jobId, owner),
         ]);
-        const photos = await Promise.all(
-          (jobWithPhotos?.photos ?? [])
-            .filter((photo) => photo.previewKey)
-            .map(async (photo) => ({
-              photoId: photo.photoId,
-              previewUrl: await createS3DownloadUrl(photo.previewKey!),
-            })),
-        );
+        const photos = (jobWithPhotos?.photos ?? [])
+          .filter((photo) => photo.previewKey)
+          .map((photo) => ({
+            photoId: photo.photoId,
+            // Keep this URL stable between polling requests. The route checks
+            // ownership and creates the short-lived S3 URL only when the
+            // browser actually requests the preview.
+            previewUrl: `/api/jobs/${job.jobId}/photos/${photo.photoId}/preview`,
+          }));
 
         return {
           completedPhotos: job.completedPhotos,

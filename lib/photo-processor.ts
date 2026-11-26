@@ -45,7 +45,7 @@ async function createPreview(original: Buffer): Promise<Buffer> {
   }
 
   const watermark = await sharp(watermarkPath)
-    .resize({ width: 220, withoutEnlargement: true })
+    .resize({ width: 110, withoutEnlargement: true })
     .ensureAlpha()
     .rotate(-25, {
       background: { alpha: 0, b: 0, g: 0, r: 0 },
