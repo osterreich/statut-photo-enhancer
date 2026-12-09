@@ -244,29 +244,21 @@ export function UploadForm() {
           message: `Uploading ${index + 1} of ${selectedFiles.length}…`,
         });
         await uploadToS3(file, upload);
-        setUploadedCount((count) => count + 1);
-      }
-
-      setState({ kind: "idle", message: "Putting job in the queue…" });
-      const startResponse = await fetch(
-        `/api/jobs/${createJobResult.jobId}/start`,
-        { method: "POST" },
-      );
-      const startResult = (await startResponse.json()) as {
-        message?: string;
-      };
-
-      if (!startResponse.ok) {
-        throw new Error(
-          startResult.message ??
-            `The job could not be started (${startResponse.status})`,
+        const confirmation = await fetch(
+          `/api/jobs/${createJobResult.jobId}/photos/${upload.photoId}/uploaded`,
+          { method: "POST" },
         );
+        if (!confirmation.ok) {
+          throw new Error(`Upload could not be confirmed for ${file.name}`);
+        }
+
+        setUploadedCount((count) => count + 1);
       }
 
       setState({
         kind: "success",
         jobId: createJobResult.jobId,
-        message: "Photos uploaded. The enhancement job is queued.",
+        message: "Photos uploaded. Select Start in Your jobs.",
       });
       clearPreviews();
       setSelectedFiles([]);

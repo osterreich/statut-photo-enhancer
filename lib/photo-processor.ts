@@ -4,15 +4,10 @@ import path from "node:path";
 import sharp from "sharp";
 
 import {
-  getJob,
-  markJobProcessing,
   markPhotoCompleted,
-  markPhotoFailed,
-  markPhotoProcessing,
+  markPhotoSaving,
 } from "@/lib/job-repository";
-import { JOB_STATUSES, PHOTO_STATUSES } from "@/lib/job-types";
-import { editPhotoWithOpenAI } from "@/lib/openai-image-service";
-import { isAIProcessingEnabled } from "@/lib/feature-flags";
+import type { PhotoRecord } from "@/lib/job-types";
 import {
   createPhotoPreviewKey,
   createPhotoResultKey,
@@ -66,74 +61,28 @@ async function createPreview(original: Buffer): Promise<Buffer> {
     .toBuffer();
 }
 
-export async function processJob(jobId: string): Promise<void> {
-  const result = await getJob(jobId);
-
-  if (!result) {
-    throw new Error(`Job not found: ${jobId}`);
-  }
-
-  if (
-    result.job.status === JOB_STATUSES.COMPLETED ||
-    result.job.status === JOB_STATUSES.PARTIALLY_FAILED
-  ) {
+export async function saveProcessedPhoto(
+  jobId: string,
+  photoId: string,
+  image: Buffer,
+): Promise<void> {
+  if (!(await markPhotoSaving(jobId, photoId))) {
     return;
   }
 
-  if (result.job.status === JOB_STATUSES.QUEUED) {
-    await markJobProcessing(jobId);
-  }
+  const resultKey = createPhotoResultKey({ jobId, photoId });
+  const previewKey = createPhotoPreviewKey({ jobId, photoId });
+  const preview = await createPreview(image);
 
-  for (const photo of result.photos) {
-    if (photo.status !== PHOTO_STATUSES.QUEUED) {
-      continue;
-    }
+  await Promise.all([
+    writeS3Object({ body: image, contentType: "image/png", key: resultKey }),
+    writeS3Object({ body: preview, contentType: "image/jpeg", key: previewKey }),
+  ]);
+  await markPhotoCompleted(jobId, photoId, previewKey, resultKey);
+}
 
-    try {
-      await markPhotoProcessing(jobId, photo.photoId);
-
-      const original = await readS3Object(photo.originalKey);
-      const resultKey = createPhotoResultKey({
-        jobId,
-        photoId: photo.photoId,
-      });
-      const previewKey = createPhotoPreviewKey({
-        jobId,
-        photoId: photo.photoId,
-      });
-
-      const enhancedImage = isAIProcessingEnabled()
-        ? await editPhotoWithOpenAI({
-            contentType: photo.contentType,
-            fileName:
-              photo.originalKey.split("/").pop() ?? `${photo.photoId}.image`,
-            image: original,
-            additionalPrompt: result.job.additionalPrompt,
-            removeConstructionDebris: result.job.removeConstructionDebris,
-          })
-        : await sharp(original).png().toBuffer();
-      const preview = await createPreview(enhancedImage);
-
-      await Promise.all([
-        writeS3Object({
-          body: enhancedImage,
-          contentType: "image/png",
-          key: resultKey,
-        }),
-        writeS3Object({
-          body: preview,
-          contentType: "image/jpeg",
-          key: previewKey,
-        }),
-      ]);
-
-      await markPhotoCompleted(jobId, photo.photoId, previewKey, resultKey);
-    } catch (error) {
-      await markPhotoFailed(
-        jobId,
-        photo.photoId,
-        error instanceof Error ? error.message : "Photo processing failed",
-      );
-    }
-  }
+export async function processOriginalPhoto(photo: PhotoRecord): Promise<void> {
+  const original = await readS3Object(photo.originalKey);
+  const image = await sharp(original).png().toBuffer();
+  await saveProcessedPhoto(photo.jobId, photo.photoId, image);
 }

@@ -1,3 +1,7 @@
+## MVP scope
+
+Implement the happy path with the least code and only essential security and data integrity checks. Automatic and manual retries, recovery flows, and dead-letter queues are out of scope.
+
 ## Next.js
 
 Use APIs compatible with the installed Next.js version. Consult local documentation in `node_modules/next/dist/docs/` when necessary.

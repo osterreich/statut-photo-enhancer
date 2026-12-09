@@ -1,4 +1,9 @@
-import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import {
+  GetObjectCommand,
+  HeadObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 import { getUploadConfig } from "@/lib/upload-config";
@@ -55,6 +60,12 @@ export async function readS3Object(key: string): Promise<Buffer> {
   }
 
   return Buffer.from(await response.Body.transformToByteArray());
+}
+
+export async function confirmS3Upload(key: string): Promise<void> {
+  await getS3Client().send(
+    new HeadObjectCommand({ Bucket: getUploadConfig().bucketName, Key: key }),
+  );
 }
 
 export async function writeS3Object({

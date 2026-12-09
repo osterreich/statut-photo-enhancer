@@ -1,10 +1,10 @@
 # Statut Photo Enhancer
 
-Next.js application with an image-upload and enhancement flow. The current version accepts JPEG, PNG and WebP files, stores them in a private Amazon S3 bucket, creates a watermarked preview with Sharp, and creates an enhanced PNG through the OpenAI Images API.
+Next.js application for enhancing JPEG, PNG and WebP photos. Originals and results stay in a private Amazon S3 bucket. OpenAI Responses API edits photos in the background, and Sharp creates watermarked previews.
 
 ## Local development
 
-1. Copy `.env.example` to `.env.local` and set the S3 bucket, region, DynamoDB table name, `OPENAI_API_KEY`, and `OPENAI_IMAGE_EDIT_PROMPT`.
+1. Copy `.env.example` to `.env.local` and set the S3 bucket, region, DynamoDB table name, and OpenAI settings.
 2. Make sure the AWS SDK can resolve credentials locally through the AWS CLI profile, IAM Identity Center, or environment variables.
 3. Start the app:
 
@@ -14,18 +14,16 @@ npm run dev
 
 Open http://localhost:3000.
 
-`POST /api/jobs` creates a job and short-lived presigned S3 upload policies.
-The browser sends image bodies directly to S3, so AWS credentials and large
-file bodies are never sent through Next.js or Amplify.
+`POST /api/jobs` issues short-lived presigned S3 upload policies. The browser
+uploads directly to S3 and confirms each upload with Next.js, which marks
+the photo as `draft`. Once the uploads finish, **Start** appears under **Your jobs**.
 
-Each photo is first edited with OpenAI using `OPENAI_IMAGE_EDIT_PROMPT` and
-then passed to Sharp to create the watermarked preview. When
-`AI_PROCESSING_ENABLED` is enabled, the upload form also accepts optional
-per-job additional instructions, such as replacing the sky or straightening
-perspective. The configured `OPENAI_IMAGE_EDIT_PROMPT` is always preserved;
-these instructions are appended to it and applied to every photo in that job. The OpenAI result is
-stored under `processed/jobs/.../result.png`; this is currently the result
-object referenced by the photo record.
+**Start** submits one background OpenAI request per photo with
+`OPENAI_IMAGE_EDIT_PROMPT` and any additional instructions from the form.
+Configure a project webhook at `https://YOUR_DOMAIN/api/webhooks/openai`, subscribe
+to `response.completed`, and set the signing secret as `OPENAI_WEBHOOK_SECRET`.
+The route verifies the signature and confirms receipt. After responding, it
+retrieves the result and stores the PNG and watermarked preview in S3.
 
 The upload form also has a “Remove construction debris” option. When selected,
 the server appends `OPENAI_CONSTRUCTION_DEBRIS_PROMPT` to the existing prompt.
@@ -54,9 +52,10 @@ short-lived signed S3 URLs.
 
 ## DynamoDB jobs table
 
-The job state is stored in a single-table DynamoDB design. Job records use
+Jobs and photos are stored in a single-table DynamoDB design. Job records use
 `PK=JOB#{jobId}, SK=JOB`; photo records use the same partition key and
-`SK=PHOTO#{photoId}`. The table definition is in
+`SK=PHOTO#{photoId}`. The app calculates progress from the photo records.
+The table definition is in
 `infrastructure/dynamodb-jobs-table.yaml`.
 
 The `OwnerIndex` GSI uses `GSI1PK` and `GSI1SK` so the app can list jobs for

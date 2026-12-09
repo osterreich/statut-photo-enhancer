@@ -1,6 +1,7 @@
 import { getOrderForJob } from "@/lib/order-repository";
 import { ORDER_STATUSES } from "@/lib/order-types";
 import { getJobForOwner } from "@/lib/job-repository";
+import { areJobPhotosComplete } from "@/lib/job-types";
 import { createS3DownloadUrl } from "@/lib/s3-storage-service";
 import { getSessionOwner } from "@/lib/session";
 
@@ -16,10 +17,7 @@ export async function GET(
     return Response.json({ message: "Job not found" }, { status: 404 });
   }
 
-  if (
-    result.job.status !== "completed" ||
-    result.job.completedPhotos !== result.job.totalPhotos
-  ) {
+  if (!areJobPhotosComplete(result)) {
     return Response.json(
       { message: "The job is not ready for download" },
       { status: 409 },

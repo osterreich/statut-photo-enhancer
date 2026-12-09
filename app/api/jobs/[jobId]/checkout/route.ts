@@ -9,6 +9,7 @@ import {
 } from "@/lib/order-repository";
 import { isFreeBetaEnabled } from "@/lib/feature-flags";
 import { getJobForOwner } from "@/lib/job-repository";
+import { areJobPhotosComplete } from "@/lib/job-types";
 import { ORDER_STATUSES } from "@/lib/order-types";
 import { getStripeClient } from "@/lib/stripe-client";
 import { getStripeConfig } from "@/lib/stripe-config";
@@ -28,10 +29,7 @@ export async function POST(
     return Response.json({ message: "Job not found" }, { status: 404 });
   }
 
-  if (
-    result.job.status !== "completed" ||
-    result.job.completedPhotos !== result.job.totalPhotos
-  ) {
+  if (!areJobPhotosComplete(result)) {
     return Response.json(
       { message: "The job is not ready for purchase" },
       { status: 409 },

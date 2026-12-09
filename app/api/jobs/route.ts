@@ -6,6 +6,7 @@ import {
   getJobForOwner,
   listJobsForOwner,
 } from "@/lib/job-repository";
+import { PHOTO_STATUSES } from "@/lib/job-types";
 import { getOrderForJob } from "@/lib/order-repository";
 import { getUploadConfig } from "@/lib/upload-config";
 import {
@@ -48,27 +49,64 @@ export async function GET() {
           getOrderForJob(job.jobId),
           getJobForOwner(job.jobId, owner),
         ]);
-        const photos = (jobWithPhotos?.photos ?? [])
-          .filter((photo) => photo.previewKey)
+        const records = jobWithPhotos?.photos ?? [];
+        const totalPhotos = records.length;
+        const photos = records
+          .filter(
+            (photo) => photo.previewKey || photo.status === PHOTO_STATUSES.DRAFT,
+          )
           .map((photo) => ({
             photoId: photo.photoId,
             // Keep this URL stable between polling requests. The route checks
             // ownership and creates the short-lived S3 URL only when the
             // browser actually requests the preview.
-            previewUrl: `/api/jobs/${job.jobId}/photos/${photo.photoId}/preview`,
+            previewUrl:
+              `/api/jobs/${job.jobId}/photos/${photo.photoId}/preview` +
+              (photo.status === PHOTO_STATUSES.DRAFT ? "?original=1" : ""),
           }));
+        const completedPhotos = records.filter(
+          (photo) => photo.status === PHOTO_STATUSES.COMPLETED,
+        ).length;
+        const failedPhotos = records.filter(
+          (photo) => photo.status === PHOTO_STATUSES.FAILED,
+        ).length;
+        const uploadedPhotos = records.filter(
+          (photo) => photo.status !== PHOTO_STATUSES.PENDING_UPLOAD,
+        ).length;
+
+        let status = "uploading";
+        if (totalPhotos > 0 && completedPhotos === totalPhotos) {
+          status = "completed";
+        } else if (
+          totalPhotos > 0 &&
+          completedPhotos + failedPhotos === totalPhotos
+        ) {
+          status = "partially_failed";
+        } else if (records.some((photo) => photo.status === PHOTO_STATUSES.SAVING)) {
+          status = "saving";
+        } else if (records.some((photo) => photo.status === PHOTO_STATUSES.PROCESSING)) {
+          status = "processing";
+        } else if (records.some((photo) => photo.status === PHOTO_STATUSES.QUEUED)) {
+          status = "queued";
+        } else if (
+          totalPhotos > 0 &&
+          records.every((photo) => photo.status === PHOTO_STATUSES.DRAFT)
+        ) {
+          status = "draft";
+        }
 
         return {
-          completedPhotos: job.completedPhotos,
+          completedPhotos,
           createdAt: job.createdAt,
-          failedPhotos: job.failedPhotos,
+          failedPhotos,
           freeBeta: isFreeBetaEnabled(),
           jobId: job.jobId,
           canDownload: order?.status === "paid",
           orderStatus: order?.status ?? null,
           photos,
-          status: job.status,
-          totalPhotos: job.totalPhotos,
+          status,
+          totalPhotos,
+          uploadedPhotos,
         };
       }),
     );
@@ -178,7 +216,6 @@ export async function POST(request: Request) {
       ownerId: owner.ownerId,
       ownerType: owner.ownerType,
       removeConstructionDebris,
-      totalPhotos: photos.length,
     });
 
     const uploads = [];
@@ -218,7 +255,6 @@ export async function POST(request: Request) {
     return Response.json(
       {
         jobId,
-        status: "created",
         uploads,
       },
       { status: 201 },

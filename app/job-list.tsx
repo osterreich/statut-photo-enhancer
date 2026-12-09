@@ -16,6 +16,7 @@ type JobSummary = {
   }[];
   status: string;
   totalPhotos: number;
+  uploadedPhotos: number;
 };
 
 type JobsResponse = {
@@ -54,6 +55,8 @@ export function JobList() {
   const [jobs, setJobs] = useState<JobSummary[]>([]);
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(true);
+  const [startingJobId, setStartingJobId] = useState<string | null>(null);
+  const [startError, setStartError] = useState("");
   const [checkoutJobId, setCheckoutJobId] = useState<string | null>(null);
   const [checkoutError, setCheckoutError] = useState("");
   const [downloadJobId, setDownloadJobId] = useState<string | null>(null);
@@ -61,6 +64,30 @@ export function JobList() {
     Record<string, DownloadsResponse["downloads"]>
   >({});
   const [downloadError, setDownloadError] = useState("");
+
+  async function startJob(jobId: string) {
+    setStartingJobId(jobId);
+    setStartError("");
+
+    try {
+      const response = await fetch(`/api/jobs/${jobId}/start`, {
+        method: "POST",
+      });
+      if (!response.ok) {
+        throw new Error("The job could not be started");
+      }
+
+      window.dispatchEvent(new Event("photo-enhancer:jobs-changed"));
+    } catch (startRequestError) {
+      setStartError(
+        startRequestError instanceof Error
+          ? startRequestError.message
+          : "The job could not be started",
+      );
+    } finally {
+      setStartingJobId(null);
+    }
+  }
 
   async function startCheckout(jobId: string) {
     setCheckoutJobId(jobId);
@@ -181,9 +208,13 @@ export function JobList() {
       </div>
       <ul className="space-y-2">
         {jobs.map((job) => {
-          const processedPhotos = job.completedPhotos + job.failedPhotos;
+          const draft = job.status === "draft";
+          const progressCount =
+            draft || job.status === "uploading"
+              ? job.uploadedPhotos
+              : job.completedPhotos + job.failedPhotos;
           const progress = Math.round(
-            (processedPhotos / Math.max(job.totalPhotos, 1)) * 100,
+            (progressCount / Math.max(job.totalPhotos, 1)) * 100,
           );
 
           return (
@@ -201,7 +232,7 @@ export function JobList() {
                   </p>
                 </div>
                 <span className="shrink-0 text-sm text-zinc-600">
-                  {processedPhotos}/{job.totalPhotos}
+                  {progressCount}/{job.totalPhotos}
                 </span>
               </div>
               <div className="mt-3 h-2 overflow-hidden rounded-full bg-zinc-200">
@@ -213,20 +244,29 @@ export function JobList() {
               <p className="mt-2 text-xs text-zinc-500">
                 {new Date(job.createdAt).toLocaleString()}
               </p>
+              {draft && (
+                <button
+                  className="mt-3 w-full rounded-full bg-zinc-950 px-4 py-2 text-sm font-medium text-white transition hover:bg-zinc-700 disabled:cursor-not-allowed disabled:bg-zinc-300"
+                  disabled={startingJobId !== null}
+                  onClick={() => startJob(job.jobId)}
+                  type="button"
+                >
+                  {startingJobId === job.jobId ? "Starting…" : "Start"}
+                </button>
+              )}
               {job.photos.length > 0 && (
                 <div className="mt-3 grid grid-cols-4 gap-2">
                   {job.photos.map((photo) => (
                     <a
-                      aria-label="Open processed photo preview"
+                      aria-label="Open photo preview"
                       href={photo.previewUrl}
                       key={photo.photoId}
                       rel="noreferrer"
                       target="_blank"
                     >
-                      {/* Preview URLs are short-lived S3 URLs generated for completed photos. */}
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
-                        alt="Processed photo preview"
+                        alt="Photo preview"
                         className="aspect-square w-full rounded-lg object-cover transition hover:opacity-80"
                         src={photo.previewUrl}
                       />
@@ -289,6 +329,7 @@ export function JobList() {
           );
         })}
       </ul>
+      {startError && <p className="text-sm text-red-600">{startError}</p>}
       {checkoutError && <p className="text-sm text-red-600">{checkoutError}</p>}
       {downloadError && <p className="text-sm text-red-600">{downloadError}</p>}
     </section>

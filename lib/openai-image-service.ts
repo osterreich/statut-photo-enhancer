@@ -1,4 +1,6 @@
-import OpenAI, { toFile } from "openai";
+import OpenAI from "openai";
+
+import type { JobRecord, PhotoRecord } from "@/lib/job-types";
 
 const IMAGE_EDIT_MODEL = "gpt-image-2.5-sunburst";
 
@@ -6,7 +8,7 @@ const globalForOpenAI = globalThis as typeof globalThis & {
   openAIClient?: OpenAI;
 };
 
-function getOpenAIClient(): OpenAI {
+export function getOpenAIClient(): OpenAI {
   if (!globalForOpenAI.openAIClient) {
     const apiKey = process.env.OPENAI_API_KEY?.trim();
 
@@ -14,7 +16,7 @@ function getOpenAIClient(): OpenAI {
       throw new Error("Missing required environment variable: OPENAI_API_KEY");
     }
 
-    globalForOpenAI.openAIClient = new OpenAI({ apiKey });
+    globalForOpenAI.openAIClient = new OpenAI({ apiKey, maxRetries: 0 });
   }
 
   return globalForOpenAI.openAIClient;
@@ -66,32 +68,40 @@ function buildImageEditPrompt(
   return promptParts.join("\n\n");
 }
 
-export async function editPhotoWithOpenAI({
-  contentType,
-  fileName,
-  image,
-  additionalPrompt,
-  removeConstructionDebris,
-}: {
-  additionalPrompt?: string;
-  contentType: string;
-  fileName: string;
-  image: Buffer;
-  removeConstructionDebris?: boolean;
-}): Promise<Buffer> {
-  const inputFile = await toFile(image, fileName, { type: contentType });
-  const response = await getOpenAIClient().images.edit({
-    image: inputFile,
-    model: IMAGE_EDIT_MODEL,
-    output_format: "png",
-    prompt: buildImageEditPrompt(additionalPrompt, removeConstructionDebris),
-    quality: "high",
+export async function startOpenAIPhotoEdit(
+  job: JobRecord,
+  photo: PhotoRecord,
+  imageUrl: string,
+): Promise<string> {
+  const response = await getOpenAIClient().responses.create({
+    model: "gpt-5.5",
+    background: true,
+    metadata: { jobId: job.jobId, photoId: photo.photoId },
+    input: [
+      {
+        role: "user",
+        content: [
+          {
+            type: "input_text",
+            text: buildImageEditPrompt(
+              job.additionalPrompt,
+              job.removeConstructionDebris,
+            ),
+          },
+          { type: "input_image", image_url: imageUrl, detail: "auto" },
+        ],
+      },
+    ],
+    tools: [
+      {
+        type: "image_generation",
+        model: IMAGE_EDIT_MODEL,
+        action: "edit",
+        output_format: "png",
+        quality: "high",
+      },
+    ],
+    tool_choice: { type: "image_generation" },
   });
-  const imageBase64 = response.data?.[0]?.b64_json;
-
-  if (!imageBase64) {
-    throw new Error("OpenAI image edit returned no image");
-  }
-
-  return Buffer.from(imageBase64, "base64");
+  return response.id;
 }

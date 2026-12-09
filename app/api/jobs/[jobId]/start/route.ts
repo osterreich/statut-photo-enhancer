@@ -1,12 +1,16 @@
+import { after } from "next/server";
+
+import { isAIProcessingEnabled } from "@/lib/feature-flags";
 import {
   getJobForOwner,
-  markPhotoQueued,
+  savePhotoResponseId,
   startJob,
 } from "@/lib/job-repository";
-import { after } from "next/server";
-import { JOB_STATUSES, PHOTO_STATUSES } from "@/lib/job-types";
+import { PHOTO_STATUSES } from "@/lib/job-types";
+import { startOpenAIPhotoEdit } from "@/lib/openai-image-service";
+import { processOriginalPhoto } from "@/lib/photo-processor";
+import { createS3DownloadUrl } from "@/lib/s3-storage-service";
 import { getSessionOwner } from "@/lib/session";
-import { processJob } from "@/lib/photo-processor";
 
 export async function POST(
   _request: Request,
@@ -20,42 +24,38 @@ export async function POST(
     return Response.json({ message: "Job not found" }, { status: 404 });
   }
 
-  if (result.job.status !== JOB_STATUSES.CREATED) {
-    return Response.json(
-      {
-        jobId,
-        status: result.job.status,
-      },
-      { status: 200 },
-    );
-  }
-
+  const { job, photos } = result;
   if (
-    result.photos.length !== result.job.totalPhotos ||
-    result.photos.some((photo) => photo.status !== PHOTO_STATUSES.PENDING_UPLOAD)
+    photos.length === 0 ||
+    photos.some((photo) => photo.status !== PHOTO_STATUSES.DRAFT)
   ) {
     return Response.json(
-      { message: "Not all photos are ready for processing" },
+      { message: "This job is not ready to start" },
       { status: 409 },
     );
   }
 
-  await Promise.all(
-    result.photos.map((photo) => markPhotoQueued(jobId, photo.photoId)),
-  );
-  await startJob(jobId);
+  await startJob(jobId, photos);
 
-  // Do not keep the request open while downloading, transforming, and
-  // uploading photos. Amplify/CloudFront can time out the request before
-  // those operations finish. `after` keeps the work in the same server
-  // invocation while allowing the queued response to be sent first.
-  after(async () => {
-    await processJob(jobId);
-  });
+  if (isAIProcessingEnabled()) {
+    const submissions = await Promise.allSettled(
+      photos.map(async (photo) => {
+        const imageUrl = await createS3DownloadUrl(photo.originalKey);
+        const responseId = await startOpenAIPhotoEdit(job, photo, imageUrl);
+        await savePhotoResponseId(jobId, photo.photoId, responseId);
+      }),
+    );
+    const failure = submissions.find(
+      (submission) => submission.status === "rejected",
+    );
+    if (failure) {
+      throw failure.reason;
+    }
+  } else {
+    after(async () => {
+      await Promise.all(photos.map(processOriginalPhoto));
+    });
+  }
 
-  return Response.json({
-    jobId,
-    status: JOB_STATUSES.QUEUED,
-    totalPhotos: result.job.totalPhotos,
-  }, { status: 202 });
+  return Response.json({ jobId }, { status: 202 });
 }

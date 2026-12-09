@@ -8,7 +8,6 @@ import {
 
 import { getDynamoDbConfig } from "@/lib/dynamodb-config";
 import {
-  JOB_STATUSES,
   JOB_OWNER_TYPES,
   PHOTO_STATUSES,
   type JobOwner,
@@ -39,7 +38,6 @@ type CreateJobInput = {
   ownerId: string;
   ownerType: JobOwner["ownerType"];
   removeConstructionDebris?: boolean;
-  totalPhotos: number;
 };
 
 type CreatePhotoInput = {
@@ -114,12 +112,7 @@ export async function createJob({
   ownerId,
   ownerType,
   removeConstructionDebris,
-  totalPhotos,
 }: CreateJobInput): Promise<JobRecord> {
-  if (!Number.isSafeInteger(totalPhotos) || totalPhotos <= 0) {
-    throw new Error("A job must contain at least one photo");
-  }
-
   if (!ownerId.trim()) {
     throw new Error("A job owner is required");
   }
@@ -131,11 +124,9 @@ export async function createJob({
   const timestamp = now();
   const item: JobItem = {
     ...jobKey(jobId),
-    completedPhotos: 0,
     createdAt: timestamp,
     entityType: "job",
     expiresAt,
-    failedPhotos: 0,
     GSI1PK: ownerIndexKey({ ownerId, ownerType }),
     GSI1SK: `${timestamp}#${jobId}`,
     ...(additionalPrompt ? { additionalPrompt } : {}),
@@ -143,9 +134,6 @@ export async function createJob({
     jobId,
     ownerId,
     ownerType,
-    remainingPhotos: totalPhotos,
-    status: JOB_STATUSES.CREATED,
-    totalPhotos,
     updatedAt: timestamp,
   };
 
@@ -170,7 +158,6 @@ export async function createPhoto({
   const timestamp = now();
   const item: PhotoItem = {
     ...photoKey(jobId, photoId),
-    attempts: 0,
     contentType,
     createdAt: timestamp,
     entityType: "photo",
@@ -193,131 +180,87 @@ export async function createPhoto({
   return toPhotoRecord(item);
 }
 
-export async function markPhotoQueued(
-  jobId: string,
-  photoId: string,
-): Promise<void> {
+export async function markPhotoDraft(jobId: string, photoId: string) {
   await getDynamoDbDocumentClient().send(
     new UpdateCommand({
-      ConditionExpression: "#status = :pendingUpload",
-      ExpressionAttributeNames: {
-        "#status": "status",
-      },
+      ConditionExpression: "#status IN (:pending, :draft)",
+      ExpressionAttributeNames: { "#status": "status" },
       ExpressionAttributeValues: {
-        ":pendingUpload": PHOTO_STATUSES.PENDING_UPLOAD,
-        ":queued": PHOTO_STATUSES.QUEUED,
-        ":timestamp": now(),
+        ":pending": PHOTO_STATUSES.PENDING_UPLOAD,
+        ":draft": PHOTO_STATUSES.DRAFT,
+        ":now": now(),
       },
       Key: photoKey(jobId, photoId),
       TableName: getTableName(),
-      UpdateExpression: "SET #status = :queued, updatedAt = :timestamp",
+      UpdateExpression: "SET #status = :draft, updatedAt = :now",
     }),
   );
 }
 
-export async function startJob(jobId: string): Promise<void> {
+export async function startJob(jobId: string, photos: PhotoRecord[]) {
+  const timestamp = now();
+
   await getDynamoDbDocumentClient().send(
-    new UpdateCommand({
-      ConditionExpression: "#status = :created",
-      ExpressionAttributeNames: {
-        "#status": "status",
-      },
-      ExpressionAttributeValues: {
-        ":created": JOB_STATUSES.CREATED,
-        ":queued": JOB_STATUSES.QUEUED,
-        ":timestamp": now(),
-      },
-      Key: jobKey(jobId),
-      TableName: getTableName(),
-      UpdateExpression: "SET #status = :queued, updatedAt = :timestamp",
+    new TransactWriteCommand({
+      TransactItems: photos.map(({ photoId }) => ({
+        Update: {
+          ConditionExpression: "#status = :draft",
+          ExpressionAttributeNames: { "#status": "status" },
+          ExpressionAttributeValues: {
+            ":draft": PHOTO_STATUSES.DRAFT,
+            ":processing": PHOTO_STATUSES.PROCESSING,
+            ":now": timestamp,
+          },
+          Key: photoKey(jobId, photoId),
+          TableName: getTableName(),
+          UpdateExpression: "SET #status = :processing, updatedAt = :now",
+        },
+      })),
     }),
   );
 }
 
-export async function markJobProcessing(jobId: string): Promise<void> {
-  await getDynamoDbDocumentClient().send(
-    new UpdateCommand({
-      ConditionExpression: "#status = :queued",
-      ExpressionAttributeNames: {
-        "#status": "status",
-      },
-      ExpressionAttributeValues: {
-        ":processing": JOB_STATUSES.PROCESSING,
-        ":queued": JOB_STATUSES.QUEUED,
-        ":timestamp": now(),
-      },
-      Key: jobKey(jobId),
-      TableName: getTableName(),
-      UpdateExpression: "SET #status = :processing, updatedAt = :timestamp",
-    }),
-  );
-}
-
-export async function markPhotoProcessing(
+export async function savePhotoResponseId(
   jobId: string,
   photoId: string,
-): Promise<void> {
+  responseId: string,
+) {
   await getDynamoDbDocumentClient().send(
     new UpdateCommand({
-      ConditionExpression: "#status = :queued",
-      ExpressionAttributeNames: {
-        "#status": "status",
-      },
-      ExpressionAttributeValues: {
-        ":one": 1,
-        ":processing": PHOTO_STATUSES.PROCESSING,
-        ":queued": PHOTO_STATUSES.QUEUED,
-        ":timestamp": now(),
-        ":zero": 0,
-      },
+      ConditionExpression: "attribute_exists(PK)",
+      ExpressionAttributeValues: { ":responseId": responseId },
       Key: photoKey(jobId, photoId),
       TableName: getTableName(),
-      UpdateExpression:
-        "SET #status = :processing, attempts = if_not_exists(attempts, :zero) + :one, updatedAt = :timestamp REMOVE errorMessage",
+      UpdateExpression: "SET responseId = :responseId",
     }),
   );
 }
 
-async function finalizeJobIfReady(jobId: string): Promise<void> {
-  const result = await getJob(jobId);
-
-  if (!result || result.job.remainingPhotos !== 0) {
-    return;
-  }
-
-  const status =
-    result.job.failedPhotos > 0
-      ? JOB_STATUSES.PARTIALLY_FAILED
-      : JOB_STATUSES.COMPLETED;
-
-  await getDynamoDbDocumentClient()
-    .send(
+export async function markPhotoSaving(jobId: string, photoId: string) {
+  try {
+    await getDynamoDbDocumentClient().send(
       new UpdateCommand({
-        ConditionExpression:
-          "#remainingPhotos = :zero AND (#status = :queued OR #status = :processing)",
-        ExpressionAttributeNames: {
-          "#remainingPhotos": "remainingPhotos",
-          "#status": "status",
-        },
+        ConditionExpression: "#status = :processing",
+        ExpressionAttributeNames: { "#status": "status" },
         ExpressionAttributeValues: {
-          ":completed": status,
-          ":processing": JOB_STATUSES.PROCESSING,
-          ":queued": JOB_STATUSES.QUEUED,
-          ":timestamp": now(),
-          ":zero": 0,
+          ":processing": PHOTO_STATUSES.PROCESSING,
+          ":saving": PHOTO_STATUSES.SAVING,
+          ":now": now(),
         },
-        Key: jobKey(jobId),
+        Key: photoKey(jobId, photoId),
         TableName: getTableName(),
-        UpdateExpression: "SET #status = :completed, updatedAt = :timestamp",
+        UpdateExpression: "SET #status = :saving, updatedAt = :now",
       }),
-    )
-    .catch((error: unknown) => {
-      if (!(error instanceof ConditionalCheckFailedException)) {
-        throw error;
-      }
+    );
 
-      // Another worker may have finalized the job first.
-    });
+    return true;
+  } catch (error) {
+    if (error instanceof ConditionalCheckFailedException) {
+      return false;
+    }
+
+    throw error;
+  }
 }
 
 export async function markPhotoCompleted(
@@ -325,97 +268,24 @@ export async function markPhotoCompleted(
   photoId: string,
   previewKey: string,
   resultKey: string,
-): Promise<void> {
-  const timestamp = now();
-
+) {
   await getDynamoDbDocumentClient().send(
-    new TransactWriteCommand({
-      TransactItems: [
-        {
-          Update: {
-            ConditionExpression: "#status = :processing",
-            ExpressionAttributeNames: {
-              "#status": "status",
-            },
-            ExpressionAttributeValues: {
-              ":completed": PHOTO_STATUSES.COMPLETED,
-              ":previewKey": previewKey,
-              ":processing": PHOTO_STATUSES.PROCESSING,
-              ":resultKey": resultKey,
-              ":timestamp": timestamp,
-            },
-            Key: photoKey(jobId, photoId),
-            TableName: getTableName(),
-            UpdateExpression:
-              "SET #status = :completed, previewKey = :previewKey, resultKey = :resultKey, updatedAt = :timestamp REMOVE errorMessage",
-          },
-        },
-        {
-          Update: {
-            ConditionExpression: "remainingPhotos >= :one",
-            ExpressionAttributeValues: {
-              ":one": 1,
-              ":timestamp": timestamp,
-            },
-            Key: jobKey(jobId),
-            TableName: getTableName(),
-            UpdateExpression:
-              "SET completedPhotos = completedPhotos + :one, remainingPhotos = remainingPhotos - :one, updatedAt = :timestamp",
-          },
-        },
-      ],
+    new UpdateCommand({
+      ConditionExpression: "#status = :saving",
+      ExpressionAttributeNames: { "#status": "status" },
+      ExpressionAttributeValues: {
+        ":saving": PHOTO_STATUSES.SAVING,
+        ":completed": PHOTO_STATUSES.COMPLETED,
+        ":previewKey": previewKey,
+        ":resultKey": resultKey,
+        ":now": now(),
+      },
+      Key: photoKey(jobId, photoId),
+      TableName: getTableName(),
+      UpdateExpression:
+        "SET #status = :completed, previewKey = :previewKey, resultKey = :resultKey, updatedAt = :now",
     }),
   );
-
-  await finalizeJobIfReady(jobId);
-}
-
-export async function markPhotoFailed(
-  jobId: string,
-  photoId: string,
-  errorMessage: string,
-): Promise<void> {
-  const timestamp = now();
-
-  await getDynamoDbDocumentClient().send(
-    new TransactWriteCommand({
-      TransactItems: [
-        {
-          Update: {
-            ConditionExpression: "#status = :processing",
-            ExpressionAttributeNames: {
-              "#status": "status",
-            },
-            ExpressionAttributeValues: {
-              ":failed": PHOTO_STATUSES.FAILED,
-              ":processing": PHOTO_STATUSES.PROCESSING,
-              ":errorMessage": errorMessage,
-              ":timestamp": timestamp,
-            },
-            Key: photoKey(jobId, photoId),
-            TableName: getTableName(),
-            UpdateExpression:
-              "SET #status = :failed, errorMessage = :errorMessage, updatedAt = :timestamp",
-          },
-        },
-        {
-          Update: {
-            ConditionExpression: "remainingPhotos >= :one",
-            ExpressionAttributeValues: {
-              ":one": 1,
-              ":timestamp": timestamp,
-            },
-            Key: jobKey(jobId),
-            TableName: getTableName(),
-            UpdateExpression:
-              "SET failedPhotos = failedPhotos + :one, remainingPhotos = remainingPhotos - :one, updatedAt = :timestamp",
-          },
-        },
-      ],
-    }),
-  );
-
-  await finalizeJobIfReady(jobId);
 }
 
 export async function getJob(jobId: string): Promise<JobWithPhotos | null> {
