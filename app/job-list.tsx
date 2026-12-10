@@ -204,7 +204,28 @@ export function JobList() {
         <h2 id="jobs-heading" className="text-sm font-semibold text-zinc-900">
           Your jobs
         </h2>
-        <span className="text-xs text-zinc-400">Updates automatically</span>
+        <button
+          aria-label="Refresh jobs"
+          className="grid size-8 place-items-center rounded-md text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-500"
+          onClick={() =>
+            window.dispatchEvent(new Event("photo-enhancer:jobs-changed"))
+          }
+          title="Refresh jobs"
+          type="button"
+        >
+          <svg
+            aria-hidden="true"
+            className="size-4"
+            fill="none"
+            stroke="currentColor"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth="1.75"
+            viewBox="0 0 24 24"
+          >
+            <path d="M20 4v5h-5m5 0a8 8 0 1 0 .4 5" />
+          </svg>
+        </button>
       </div>
       <ul className="space-y-2">
         {jobs.map((job) => {
