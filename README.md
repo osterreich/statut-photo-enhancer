@@ -24,7 +24,8 @@ Configure a project webhook at `https://YOUR_DOMAIN/api/webhooks/openai`, subscr
 to `response.completed`, and set the signing secret as `OPENAI_WEBHOOK_SECRET`.
 Subscribe to `response.failed` and `response.incomplete` to log those outcomes.
 The route verifies the signature and confirms receipt. After responding, it
-retrieves the result and stores the PNG and watermarked preview in S3.
+retrieves the result and stores a quality-90 JPEG and watermarked preview in S3.
+`IMAGE_EDIT_MAX_EDGE` accepts a maximum longer edge in pixels (default `1600`), fixed dimensions such as `1600x1200`, or `auto` to let OpenAI choose.
 
 The upload form also has a “Remove construction debris” option. When selected,
 the server appends `OPENAI_CONSTRUCTION_DEBRIS_PROMPT` to the existing prompt.

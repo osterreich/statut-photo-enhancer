@@ -1,8 +1,24 @@
 import OpenAI from "openai";
+import sharp from "sharp";
 
 import type { JobRecord, PhotoRecord } from "@/lib/job-types";
+import { readS3Object } from "@/lib/s3-storage-service";
+import { fitImageSize } from "@/lib/utils/image-size";
 
-const IMAGE_EDIT_MODEL = "gpt-image-2.5-sunburst";
+const IMAGE_EDIT_MODEL = process.env.IMAGE_EDIT_MODEL?.trim() || "gpt-image-2.5-sunburst";
+const IMAGE_EDIT_QUALITY = process.env.IMAGE_EDIT_QUALITY?.trim() || "high";
+const IMAGE_EDIT_COMPLEXITY = process.env.IMAGE_EDIT_COMPLEXITY?.trim() || undefined;
+const IMAGE_EDIT_MAX_EDGE = process.env.IMAGE_EDIT_MAX_EDGE?.trim() || "1600";
+
+const imageEditTool = {
+  type: "image_generation",
+  model: IMAGE_EDIT_MODEL,
+  action: "edit",
+  output_format: "jpeg",
+  output_compression: 90,
+  quality: IMAGE_EDIT_QUALITY as OpenAI.Responses.Tool.ImageGeneration["quality"],
+  complexity: IMAGE_EDIT_COMPLEXITY,
+} as const;
 
 const globalForOpenAI = globalThis as typeof globalThis & {
   openAIClient?: OpenAI;
@@ -78,11 +94,24 @@ function buildImageEditPrompt(
   return promptParts.join("\n\n");
 }
 
+async function getImageEditSize(originalKey: string): Promise<string> {
+  const maxEdge = Number(IMAGE_EDIT_MAX_EDGE);
+  if (!Number.isFinite(maxEdge)) {
+    return IMAGE_EDIT_MAX_EDGE;
+  }
+
+  const { autoOrient: { width, height } } = await sharp(
+    await readS3Object(originalKey),
+  ).metadata();
+  return fitImageSize(width, height, maxEdge);
+}
+
 export async function startOpenAIPhotoEdit(
   job: JobRecord,
   photo: PhotoRecord,
   imageUrl: string,
 ): Promise<string> {
+  const size = await getImageEditSize(photo.originalKey);
   const response = await getOpenAIClient().responses.create({
     model: "gpt-5.5",
     background: true,
@@ -102,15 +131,7 @@ export async function startOpenAIPhotoEdit(
         ],
       },
     ],
-    tools: [
-      {
-        type: "image_generation",
-        model: IMAGE_EDIT_MODEL,
-        action: "edit",
-        output_format: "png",
-        quality: "high",
-      },
-    ],
+    tools: [{ ...imageEditTool, size }],
     tool_choice: { type: "image_generation" },
   });
   return response.id;

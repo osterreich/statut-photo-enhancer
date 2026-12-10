@@ -36,15 +36,16 @@ export async function GET(
   const downloads = await Promise.all(
     result.photos
       .filter((photo) => photo.resultKey)
-      .map(async (photo, index) => ({
-        fileName: `photo-${index + 1}.png`,
-        photoId: photo.photoId,
-        url: await createS3DownloadUrl(
-          photo.resultKey!,
-          900,
-          `photo-${index + 1}.png`,
-        ),
-      })),
+      .map(async (photo, index) => {
+        const key = photo.resultKey!;
+        const extension = key.endsWith(".jpg") ? "jpg" : "png";
+        const fileName = `photo-${index + 1}.${extension}`;
+        return {
+          fileName,
+          photoId: photo.photoId,
+          url: await createS3DownloadUrl(key, 900, fileName),
+        };
+      }),
   );
 
   return Response.json({ downloads });

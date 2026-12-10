@@ -73,10 +73,13 @@ export async function saveProcessedPhoto(
 
   const resultKey = createPhotoResultKey({ jobId, photoId });
   const previewKey = createPhotoPreviewKey({ jobId, photoId });
+  const input = sharp(image);
+  const { format } = await input.metadata();
+  const result = format === "jpeg" ? image : await input.rotate().jpeg({ quality: 90 }).toBuffer();
   const preview = await createPreview(image);
 
   await Promise.all([
-    writeS3Object({ body: image, contentType: "image/png", key: resultKey }),
+    writeS3Object({ body: result, contentType: "image/jpeg", key: resultKey }),
     writeS3Object({ body: preview, contentType: "image/jpeg", key: previewKey }),
   ]);
   await markPhotoCompleted(jobId, photoId, previewKey, resultKey);
@@ -85,6 +88,6 @@ export async function saveProcessedPhoto(
 
 export async function processOriginalPhoto(photo: PhotoRecord): Promise<void> {
   const original = await readS3Object(photo.originalKey);
-  const image = await sharp(original).png().toBuffer();
+  const image = await sharp(original).rotate().jpeg({ quality: 90 }).toBuffer();
   await saveProcessedPhoto(photo.jobId, photo.photoId, image);
 }

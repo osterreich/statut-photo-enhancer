@@ -33,7 +33,7 @@ export function createPhotoResultKey({
   jobId: string;
   photoId: string;
 }): string {
-  return `${RESULT_PREFIX}/${jobId}/${photoId}/result.png`;
+  return `${RESULT_PREFIX}/${jobId}/${photoId}/result.jpg`;
 }
 
 export function createPhotoPreviewKey({
