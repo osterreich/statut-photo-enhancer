@@ -33,7 +33,7 @@ button creates a Stripe-hosted Checkout Session; the application does not
 render or handle card details itself. The server keeps the Stripe Price ID and
 amount, so the browser cannot change the price.
 
-The Stripe webhook endpoint is `POST /api/stripe/webhook`. Configure it to
+The Stripe webhook endpoint is `POST /api/webhooks/stripe`. Configure it to
 listen for `checkout.session.completed`,
 `checkout.session.async_payment_succeeded`,
 `checkout.session.async_payment_failed`, and `checkout.session.expired`.
@@ -84,12 +84,12 @@ Create a one-time `$5` Price in Stripe Dashboard and put its ID into
 `STRIPE_PRICE_ID`. For local webhook testing, use the Stripe CLI:
 
 ```bash
-stripe listen --forward-to localhost:3000/api/stripe/webhook
+stripe listen --forward-to localhost:3000/api/webhooks/stripe
 ```
 
 Copy the printed `whsec_...` value to `STRIPE_WEBHOOK_SECRET`. In production,
 create a Dashboard webhook endpoint at
-`https://YOUR_DOMAIN/api/stripe/webhook` and use its endpoint secret.
+`https://YOUR_DOMAIN/api/webhooks/stripe` and use its endpoint secret.
 
 ## AWS setup
 
