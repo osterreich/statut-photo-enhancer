@@ -1,5 +1,6 @@
 import Stripe from "stripe";
 
+import { logger } from "@/lib/logger";
 import {
   markOrderExpired,
   markOrderFailed,
@@ -30,11 +31,13 @@ function getPaymentIntentId(
 
 async function handlePaidSession(
   session: Stripe.Checkout.Session,
+  stripeEventId: string,
 ): Promise<void> {
   const metadata = getOrderMetadata(session);
+  const context = { stripeEventId, stripeSessionId: session.id };
 
   if (!metadata) {
-    console.error("Stripe session has no order metadata", session.id);
+    logger.error("Stripe session has no order metadata", undefined, context);
     return;
   }
 
@@ -44,12 +47,14 @@ async function handlePaidSession(
     orderId: metadata.orderId,
     stripePaymentIntentId: getPaymentIntentId(session.payment_intent),
   });
+  logger.info("Stripe payment confirmed", { ...context, ...metadata });
 }
 
 export async function POST(request: Request) {
   const signature = request.headers.get("stripe-signature");
 
   if (!signature) {
+    logger.error("Stripe webhook signature missing");
     return Response.json(
       { message: "Missing Stripe signature" },
       { status: 400 },
@@ -65,10 +70,13 @@ export async function POST(request: Request) {
       signature,
       getStripeConfig().webhookSecret,
     );
-  } catch (error) {
-    console.error("Stripe webhook signature verification failed", error);
+  } catch {
+    logger.error("Stripe webhook signature verification failed");
     return Response.json({ message: "Invalid Stripe webhook" }, { status: 400 });
   }
+
+  const webhook = { stripeEventId: event.id, eventType: event.type };
+  logger.info("Stripe webhook received", webhook);
 
   try {
     switch (event.type) {
@@ -79,12 +87,12 @@ export async function POST(request: Request) {
           session.payment_status === "paid" ||
           session.payment_status === "no_payment_required"
         ) {
-          await handlePaidSession(session);
+          await handlePaidSession(session, event.id);
         }
         break;
       }
       case "checkout.session.async_payment_succeeded":
-        await handlePaidSession(event.data.object as Stripe.Checkout.Session);
+        await handlePaidSession(event.data.object as Stripe.Checkout.Session, event.id);
         break;
       case "checkout.session.async_payment_failed": {
         const metadata = getOrderMetadata(
@@ -93,6 +101,7 @@ export async function POST(request: Request) {
 
         if (metadata) {
           await markOrderFailed(metadata.jobId, metadata.orderId);
+          logger.info("Stripe payment failed", { ...webhook, ...metadata });
         }
         break;
       }
@@ -103,6 +112,7 @@ export async function POST(request: Request) {
 
         if (metadata) {
           await markOrderExpired(metadata.jobId, metadata.orderId);
+          logger.info("Stripe Checkout session expired", { ...webhook, ...metadata });
         }
         break;
       }
@@ -110,7 +120,7 @@ export async function POST(request: Request) {
         break;
     }
   } catch (error) {
-    console.error("Stripe webhook processing failed", error);
+    logger.error("Stripe webhook processing failed", error, webhook);
     return Response.json(
       { message: "Webhook processing failed" },
       { status: 500 },

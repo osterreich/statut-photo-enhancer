@@ -22,6 +22,7 @@ the photo as `draft`. Once the uploads finish, **Start** appears under **Your jo
 `OPENAI_IMAGE_EDIT_PROMPT` and any additional instructions from the form.
 Configure a project webhook at `https://YOUR_DOMAIN/api/webhooks/openai`, subscribe
 to `response.completed`, and set the signing secret as `OPENAI_WEBHOOK_SECRET`.
+Subscribe to `response.failed` and `response.incomplete` to log those outcomes.
 The route verifies the signature and confirms receipt. After responding, it
 retrieves the result and stores the PNG and watermarked preview in S3.
 

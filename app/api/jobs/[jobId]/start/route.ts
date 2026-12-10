@@ -7,7 +7,11 @@ import {
   startJob,
 } from "@/lib/job-repository";
 import { PHOTO_STATUSES } from "@/lib/job-types";
-import { startOpenAIPhotoEdit } from "@/lib/openai-image-service";
+import { logger } from "@/lib/logger";
+import {
+  getOpenAIErrorContext,
+  startOpenAIPhotoEdit,
+} from "@/lib/openai-image-service";
 import { processOriginalPhoto } from "@/lib/photo-processor";
 import { createS3DownloadUrl } from "@/lib/s3-storage-service";
 import { getSessionOwner } from "@/lib/session";
@@ -40,9 +44,20 @@ export async function POST(
   if (isAIProcessingEnabled()) {
     const submissions = await Promise.allSettled(
       photos.map(async (photo) => {
-        const imageUrl = await createS3DownloadUrl(photo.originalKey);
-        const responseId = await startOpenAIPhotoEdit(job, photo, imageUrl);
-        await savePhotoResponseId(jobId, photo.photoId, responseId);
+        const { photoId } = photo;
+        try {
+          const imageUrl = await createS3DownloadUrl(photo.originalKey);
+          const responseId = await startOpenAIPhotoEdit(job, photo, imageUrl);
+          logger.info("OpenAI photo edit submitted", { jobId, photoId, responseId });
+          await savePhotoResponseId(jobId, photoId, responseId);
+        } catch (error) {
+          logger.error("OpenAI photo submission failed", undefined, {
+            jobId,
+            photoId,
+            ...getOpenAIErrorContext(error),
+          });
+          throw error;
+        }
       }),
     );
     const failure = submissions.find(

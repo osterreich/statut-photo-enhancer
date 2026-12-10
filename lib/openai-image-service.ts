@@ -22,6 +22,16 @@ export function getOpenAIClient(): OpenAI {
   return globalForOpenAI.openAIClient;
 }
 
+export function getOpenAIErrorContext(error: unknown) {
+  const apiError = error instanceof OpenAI.APIError ? error : undefined;
+
+  return {
+    errorName: error instanceof Error ? error.constructor.name : undefined,
+    openAIRequestId: apiError?.requestID,
+    statusCode: apiError?.status,
+  };
+}
+
 function getImageEditPrompt(): string {
   const prompt = process.env.OPENAI_IMAGE_EDIT_PROMPT?.trim();
 

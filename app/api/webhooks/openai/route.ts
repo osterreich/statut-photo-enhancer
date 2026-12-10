@@ -1,6 +1,7 @@
 import { after } from "next/server";
 
-import { getOpenAIClient } from "@/lib/openai-image-service";
+import { logger } from "@/lib/logger";
+import { getOpenAIClient, getOpenAIErrorContext } from "@/lib/openai-image-service";
 import { saveProcessedPhoto } from "@/lib/photo-processor";
 
 export async function POST(request: Request) {
@@ -18,32 +19,53 @@ export async function POST(request: Request) {
       secret,
     );
   } catch {
+    logger.error("OpenAI webhook verification failed");
     return Response.json({ message: "Invalid OpenAI webhook" }, { status: 400 });
   }
 
-  if (event.type === "response.completed") {
-    const responseId = event.data.id;
-    after(async () => {
-      const response = await client.responses.retrieve(responseId);
-      const jobId = response.metadata?.jobId;
-      const photoId = response.metadata?.photoId;
-      if (!jobId || !photoId) {
-        return;
-      }
+  const webhook = { openAIEventId: event.id, eventType: event.type };
 
-      const image = response.output.find(
-        (item) => item.type === "image_generation_call",
-      );
-      if (!image?.result) {
-        throw new Error(`OpenAI response ${responseId} has no image`);
-      }
-
-      await saveProcessedPhoto(
-        jobId,
-        photoId,
-        Buffer.from(image.result, "base64"),
-      );
+  if (event.type === "response.failed" || event.type === "response.incomplete") {
+    logger.error("OpenAI photo edit did not complete", undefined, {
+      ...webhook,
+      responseId: event.data.id,
     });
+  } else if (event.type === "response.completed") {
+    const context = { ...webhook, responseId: event.data.id };
+    logger.info("OpenAI webhook received", context);
+
+    after(async () => {
+      try {
+        const response = await client.responses.retrieve(context.responseId);
+        const jobId = response.metadata?.jobId;
+        const photoId = response.metadata?.photoId;
+        if (!jobId || !photoId) {
+          logger.error("OpenAI response has no photo metadata", undefined, context);
+          return;
+        }
+
+        const image = response.output.find(
+          (item) => item.type === "image_generation_call",
+        );
+        if (!image?.result) {
+          throw new Error(`OpenAI response ${context.responseId} has no image`);
+        }
+
+        await saveProcessedPhoto(
+          jobId,
+          photoId,
+          Buffer.from(image.result, "base64"),
+        );
+      } catch (error) {
+        logger.error("OpenAI webhook processing failed", undefined, {
+          ...context,
+          ...getOpenAIErrorContext(error),
+        });
+        throw error;
+      }
+    });
+  } else {
+    logger.info("OpenAI webhook received", webhook);
   }
 
   return new Response(null, { status: 204 });

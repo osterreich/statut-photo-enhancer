@@ -8,6 +8,7 @@ import {
   markPhotoSaving,
 } from "@/lib/job-repository";
 import type { PhotoRecord } from "@/lib/job-types";
+import { logger } from "@/lib/logger";
 import {
   createPhotoPreviewKey,
   createPhotoResultKey,
@@ -79,6 +80,7 @@ export async function saveProcessedPhoto(
     writeS3Object({ body: preview, contentType: "image/jpeg", key: previewKey }),
   ]);
   await markPhotoCompleted(jobId, photoId, previewKey, resultKey);
+  logger.info("Photo completed", { jobId, photoId });
 }
 
 export async function processOriginalPhoto(photo: PhotoRecord): Promise<void> {

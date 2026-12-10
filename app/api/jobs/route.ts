@@ -7,6 +7,7 @@ import {
   listJobsForOwner,
 } from "@/lib/job-repository";
 import { PHOTO_STATUSES } from "@/lib/job-types";
+import { logger } from "@/lib/logger";
 import { getOrderForJob } from "@/lib/order-repository";
 import { getUploadConfig } from "@/lib/upload-config";
 import {
@@ -113,7 +114,7 @@ export async function GET() {
 
     return Response.json({ jobs: summaries });
   } catch (error) {
-    console.error("Jobs listing failed", error);
+    logger.error("Jobs listing failed", error);
 
     return Response.json(
       { message: "The jobs could not be loaded" },
@@ -264,7 +265,7 @@ export async function POST(request: Request) {
       return Response.json({ message: error.message }, { status: 400 });
     }
 
-    console.error("Job creation failed", error);
+    logger.error("Job creation failed", error);
 
     return Response.json(
       { message: "The job could not be created" },

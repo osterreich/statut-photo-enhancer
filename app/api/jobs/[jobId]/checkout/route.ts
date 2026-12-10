@@ -1,5 +1,8 @@
 import { randomUUID } from "node:crypto";
 
+import Stripe from "stripe";
+
+import { logger } from "@/lib/logger";
 import {
   createOrder,
   getOrderForJob,
@@ -65,14 +68,31 @@ export async function POST(
 
   const stripe = getStripeClient();
   const stripeConfig = getStripeConfig();
+  const logStripeCheckoutError = (error: unknown): never => {
+    const stripeError =
+      error instanceof Stripe.errors.StripeError ? error : undefined;
+    logger.error("Stripe Checkout request failed", undefined, {
+      jobId,
+      orderId: order?.orderId,
+      errorName: error instanceof Error ? error.constructor.name : undefined,
+      stripeRequestId: stripeError?.requestId,
+      statusCode: stripeError?.statusCode,
+    });
+    throw error;
+  };
 
   if (order?.status === ORDER_STATUSES.PENDING && order.checkoutUrl) {
     if (order.stripeCheckoutSessionId) {
-      const existingSession = await stripe.checkout.sessions.retrieve(
-        order.stripeCheckoutSessionId,
-      );
+      const existingSession = await stripe.checkout.sessions
+        .retrieve(order.stripeCheckoutSessionId)
+        .catch(logStripeCheckoutError);
 
       if (existingSession.status === "open") {
+        logger.info("Stripe Checkout session reused", {
+          jobId,
+          orderId: order.orderId,
+          stripeSessionId: existingSession.id,
+        });
         return Response.json({
           checkoutUrl: order.checkoutUrl,
           orderId: order.orderId,
@@ -105,7 +125,9 @@ export async function POST(
   }
 
   if (!order) {
-    const price = await stripe.prices.retrieve(stripeConfig.priceId);
+    const price = await stripe.prices
+      .retrieve(stripeConfig.priceId)
+      .catch(logStripeCheckoutError);
 
     if (
       !price.active ||
@@ -129,20 +151,28 @@ export async function POST(
     });
   }
 
-  const checkoutSession = await stripe.checkout.sessions.create({
-    allow_promotion_codes: true,
-    cancel_url: `${stripeConfig.appUrl}/?payment=cancelled&job_id=${encodeURIComponent(jobId)}`,
-    client_reference_id: order.orderId,
-    line_items: [{ price: stripeConfig.priceId, quantity: 1 }],
-    metadata: {
-      jobId,
-      orderId: order.orderId,
-    },
-    mode: "payment",
-    success_url: `${stripeConfig.appUrl}/?payment=success&job_id=${encodeURIComponent(jobId)}`,
-  });
+  const checkoutSession = await stripe.checkout.sessions
+    .create({
+      allow_promotion_codes: true,
+      cancel_url: `${stripeConfig.appUrl}/?payment=cancelled&job_id=${encodeURIComponent(jobId)}`,
+      client_reference_id: order.orderId,
+      line_items: [{ price: stripeConfig.priceId, quantity: 1 }],
+      metadata: {
+        jobId,
+        orderId: order.orderId,
+      },
+      mode: "payment",
+      success_url: `${stripeConfig.appUrl}/?payment=success&job_id=${encodeURIComponent(jobId)}`,
+    })
+    .catch(logStripeCheckoutError);
+  const checkout = {
+    jobId,
+    orderId: order.orderId,
+    stripeSessionId: checkoutSession.id,
+  };
 
   if (!checkoutSession.url) {
+    logger.error("Stripe Checkout session has no URL", undefined, checkout);
     return Response.json(
       { message: "Stripe did not return a checkout URL" },
       { status: 502 },
@@ -150,6 +180,7 @@ export async function POST(
   }
 
   await setCheckoutSession(jobId, checkoutSession.id, checkoutSession.url);
+  logger.info("Stripe Checkout session created", checkout);
 
   return Response.json({
     checkoutUrl: checkoutSession.url,
