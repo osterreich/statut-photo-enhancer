@@ -19,20 +19,20 @@ export async function POST(request: Request) {
       secret,
     );
   } catch {
-    logger.error("OpenAI webhook verification failed");
+    logger.error("OPENAI", "OpenAI webhook verification failed");
     return Response.json({ message: "Invalid OpenAI webhook" }, { status: 400 });
   }
 
   const webhook = { openAIEventId: event.id, eventType: event.type };
 
   if (event.type === "response.failed" || event.type === "response.incomplete") {
-    logger.error("OpenAI photo edit did not complete", undefined, {
+    logger.error("OPENAI", "OpenAI photo edit did not complete", {
       ...webhook,
       responseId: event.data.id,
     });
   } else if (event.type === "response.completed") {
     const context = { ...webhook, responseId: event.data.id };
-    logger.info("OpenAI webhook received", context);
+    logger.info("OPENAI", "OpenAI webhook received", context);
 
     after(async () => {
       try {
@@ -40,7 +40,7 @@ export async function POST(request: Request) {
         const jobId = response.metadata?.jobId;
         const photoId = response.metadata?.photoId;
         if (!jobId || !photoId) {
-          logger.error("OpenAI response has no photo metadata", undefined, context);
+          logger.error("OPENAI", "OpenAI response has no photo metadata", context);
           return;
         }
 
@@ -50,6 +50,7 @@ export async function POST(request: Request) {
         if (!image?.result) {
           throw new Error(`OpenAI response ${context.responseId} has no image`);
         }
+        logger.info("OPENAI", "OpenAI photo result retrieved", { ...context, jobId, photoId });
 
         await saveProcessedPhoto(
           jobId,
@@ -57,7 +58,7 @@ export async function POST(request: Request) {
           Buffer.from(image.result, "base64"),
         );
       } catch (error) {
-        logger.error("OpenAI webhook processing failed", undefined, {
+        logger.error("OPENAI", "OpenAI webhook processing failed", {
           ...context,
           ...getOpenAIErrorContext(error),
         });
@@ -65,7 +66,7 @@ export async function POST(request: Request) {
       }
     });
   } else {
-    logger.info("OpenAI webhook received", webhook);
+    logger.info("OPENAI", "OpenAI webhook received", webhook);
   }
 
   return new Response(null, { status: 204 });

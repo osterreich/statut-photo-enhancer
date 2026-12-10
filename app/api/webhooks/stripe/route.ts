@@ -37,7 +37,7 @@ async function handlePaidSession(
   const context = { stripeEventId, stripeSessionId: session.id };
 
   if (!metadata) {
-    logger.error("Stripe session has no order metadata", undefined, context);
+    logger.error("STRIPE", "Stripe session has no order metadata", context);
     return;
   }
 
@@ -47,14 +47,14 @@ async function handlePaidSession(
     orderId: metadata.orderId,
     stripePaymentIntentId: getPaymentIntentId(session.payment_intent),
   });
-  logger.info("Stripe payment confirmed", { ...context, ...metadata });
+  logger.info("STRIPE", "Stripe payment confirmed", { ...context, ...metadata });
 }
 
 export async function POST(request: Request) {
   const signature = request.headers.get("stripe-signature");
 
   if (!signature) {
-    logger.error("Stripe webhook signature missing");
+    logger.error("STRIPE", "Stripe webhook signature missing");
     return Response.json(
       { message: "Missing Stripe signature" },
       { status: 400 },
@@ -71,12 +71,12 @@ export async function POST(request: Request) {
       getStripeConfig().webhookSecret,
     );
   } catch {
-    logger.error("Stripe webhook signature verification failed");
+    logger.error("STRIPE", "Stripe webhook signature verification failed");
     return Response.json({ message: "Invalid Stripe webhook" }, { status: 400 });
   }
 
   const webhook = { stripeEventId: event.id, eventType: event.type };
-  logger.info("Stripe webhook received", webhook);
+  logger.info("STRIPE", "Stripe webhook received", webhook);
 
   try {
     switch (event.type) {
@@ -101,7 +101,7 @@ export async function POST(request: Request) {
 
         if (metadata) {
           await markOrderFailed(metadata.jobId, metadata.orderId);
-          logger.info("Stripe payment failed", { ...webhook, ...metadata });
+          logger.info("STRIPE", "Stripe payment failed", { ...webhook, ...metadata });
         }
         break;
       }
@@ -112,7 +112,7 @@ export async function POST(request: Request) {
 
         if (metadata) {
           await markOrderExpired(metadata.jobId, metadata.orderId);
-          logger.info("Stripe Checkout session expired", { ...webhook, ...metadata });
+          logger.info("STRIPE", "Stripe Checkout session expired", { ...webhook, ...metadata });
         }
         break;
       }
@@ -120,7 +120,7 @@ export async function POST(request: Request) {
         break;
     }
   } catch (error) {
-    logger.error("Stripe webhook processing failed", error, webhook);
+    logger.error("STRIPE", "Stripe webhook processing failed", { ...webhook, error });
     return Response.json(
       { message: "Webhook processing failed" },
       { status: 500 },

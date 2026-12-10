@@ -1,14 +1,15 @@
-type LogContext = Record<string, string | number | boolean | null | undefined>;
+type LogFields = Record<string, unknown>;
 
 function writeLog(
   level: "info" | "error",
+  group: string,
   message: string,
-  context?: LogContext,
-  error?: unknown,
+  { error, ...fields }: LogFields = {},
 ): void {
   console[level](JSON.stringify({
-    ...context,
+    ...fields,
     timestamp: new Date().toISOString(),
+    group,
     level,
     message,
     error: error instanceof Error
@@ -18,10 +19,10 @@ function writeLog(
 }
 
 export const logger = {
-  info(message: string, context?: LogContext): void {
-    writeLog("info", message, context);
+  info(group: string, message: string, fields?: LogFields): void {
+    writeLog("info", group, message, fields);
   },
-  error(message: string, error?: unknown, context?: LogContext): void {
-    writeLog("error", message, context, error);
+  error(group: string, message: string, fields?: LogFields): void {
+    writeLog("error", group, message, fields);
   },
 };

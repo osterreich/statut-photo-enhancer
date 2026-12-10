@@ -48,10 +48,10 @@ export async function POST(
         try {
           const imageUrl = await createS3DownloadUrl(photo.originalKey);
           const responseId = await startOpenAIPhotoEdit(job, photo, imageUrl);
-          logger.info("OpenAI photo edit submitted", { jobId, photoId, responseId });
+          logger.info("OPENAI", "OpenAI photo edit submitted", { jobId, photoId, responseId });
           await savePhotoResponseId(jobId, photoId, responseId);
         } catch (error) {
-          logger.error("OpenAI photo submission failed", undefined, {
+          logger.error("OPENAI", "OpenAI photo submission failed", {
             jobId,
             photoId,
             ...getOpenAIErrorContext(error),

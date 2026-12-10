@@ -114,7 +114,7 @@ export async function GET() {
 
     return Response.json({ jobs: summaries });
   } catch (error) {
-    logger.error("Jobs listing failed", error);
+    logger.error("JOB", "Jobs listing failed", { error });
 
     return Response.json(
       { message: "The jobs could not be loaded" },
@@ -265,7 +265,7 @@ export async function POST(request: Request) {
       return Response.json({ message: error.message }, { status: 400 });
     }
 
-    logger.error("Job creation failed", error);
+    logger.error("JOB", "Job creation failed", { error });
 
     return Response.json(
       { message: "The job could not be created" },

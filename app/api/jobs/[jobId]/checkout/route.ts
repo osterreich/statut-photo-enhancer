@@ -71,7 +71,7 @@ export async function POST(
   const logStripeCheckoutError = (error: unknown): never => {
     const stripeError =
       error instanceof Stripe.errors.StripeError ? error : undefined;
-    logger.error("Stripe Checkout request failed", undefined, {
+    logger.error("STRIPE", "Stripe Checkout request failed", {
       jobId,
       orderId: order?.orderId,
       errorName: error instanceof Error ? error.constructor.name : undefined,
@@ -88,7 +88,7 @@ export async function POST(
         .catch(logStripeCheckoutError);
 
       if (existingSession.status === "open") {
-        logger.info("Stripe Checkout session reused", {
+        logger.info("STRIPE", "Stripe Checkout session reused", {
           jobId,
           orderId: order.orderId,
           stripeSessionId: existingSession.id,
@@ -172,7 +172,7 @@ export async function POST(
   };
 
   if (!checkoutSession.url) {
-    logger.error("Stripe Checkout session has no URL", undefined, checkout);
+    logger.error("STRIPE", "Stripe Checkout session has no URL", checkout);
     return Response.json(
       { message: "Stripe did not return a checkout URL" },
       { status: 502 },
@@ -180,7 +180,7 @@ export async function POST(
   }
 
   await setCheckoutSession(jobId, checkoutSession.id, checkoutSession.url);
-  logger.info("Stripe Checkout session created", checkout);
+  logger.info("STRIPE", "Stripe Checkout session created", checkout);
 
   return Response.json({
     checkoutUrl: checkoutSession.url,

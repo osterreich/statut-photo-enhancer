@@ -80,7 +80,7 @@ export async function saveProcessedPhoto(
     writeS3Object({ body: preview, contentType: "image/jpeg", key: previewKey }),
   ]);
   await markPhotoCompleted(jobId, photoId, previewKey, resultKey);
-  logger.info("Photo completed", { jobId, photoId });
+  logger.info("PHOTO", "Processed photo and preview saved", { jobId, photoId });
 }
 
 export async function processOriginalPhoto(photo: PhotoRecord): Promise<void> {
