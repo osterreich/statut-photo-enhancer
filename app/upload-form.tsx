@@ -1,5 +1,3 @@
-"use client";
-
 import type { ChangeEvent, DragEvent, FormEvent } from "react";
 import { useEffect, useRef, useState } from "react";
 
@@ -24,7 +22,7 @@ function getErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
 }
 
-export function UploadForm() {
+export function UploadForm({ onUploaded }: { onUploaded: () => void }) {
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [previews, setPreviews] = useState<FilePreview[]>([]);
   const [isDragging, setIsDragging] = useState(false);
@@ -266,7 +264,7 @@ export function UploadForm() {
       setAdditionalPrompt("");
       setRemoveConstructionDebris(false);
       form.reset();
-      window.dispatchEvent(new Event("photo-enhancer:jobs-changed"));
+      onUploaded();
     } catch (error) {
       setState({
         kind: "error",

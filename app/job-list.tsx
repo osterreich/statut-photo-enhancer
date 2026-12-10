@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 
+import { UploadForm } from "@/app/upload-form";
+
 type JobSummary = {
   canDownload: boolean;
   completedPhotos: number;
@@ -40,21 +42,53 @@ type DownloadsResponse = {
   message?: string;
 };
 
-async function fetchJobs(): Promise<JobSummary[]> {
-  const response = await fetch("/api/jobs", { cache: "no-store" });
-  const result = (await response.json()) as JobsResponse;
+export function PhotoJobs() {
+  const [jobs, setJobs] = useState<JobSummary[] | null>(null);
+  const [error, setError] = useState("");
 
-  if (!response.ok) {
-    throw new Error(result.message ?? "The jobs could not be loaded");
+  function loadJobs() {
+    return fetch("/api/jobs", { cache: "no-store" })
+      .then(async (response) => {
+        const result = (await response.json()) as JobsResponse;
+        if (!response.ok) {
+          throw new Error(result.message ?? "The jobs could not be loaded");
+        }
+
+        setJobs(result.jobs ?? []);
+        setError("");
+      })
+      .catch((loadError: unknown) => {
+        setError(
+          loadError instanceof Error
+            ? loadError.message
+            : "The jobs could not be loaded",
+        );
+      });
   }
 
-  return result.jobs ?? [];
+  useEffect(() => {
+    loadJobs();
+  }, []);
+
+  return (
+    <>
+      <UploadForm onUploaded={loadJobs} />
+      <div className="mt-10 border-t border-zinc-200 pt-8">
+        <JobList error={error} jobs={jobs} loadJobs={loadJobs} />
+      </div>
+    </>
+  );
 }
 
-export function JobList() {
-  const [jobs, setJobs] = useState<JobSummary[]>([]);
-  const [error, setError] = useState("");
-  const [isLoading, setIsLoading] = useState(true);
+function JobList({
+  error,
+  jobs,
+  loadJobs,
+}: {
+  error: string;
+  jobs: JobSummary[] | null;
+  loadJobs: () => void;
+}) {
   const [startingJobId, setStartingJobId] = useState<string | null>(null);
   const [startError, setStartError] = useState("");
   const [checkoutJobId, setCheckoutJobId] = useState<string | null>(null);
@@ -77,7 +111,7 @@ export function JobList() {
         throw new Error("The job could not be started");
       }
 
-      window.dispatchEvent(new Event("photo-enhancer:jobs-changed"));
+      loadJobs();
     } catch (startRequestError) {
       setStartError(
         startRequestError instanceof Error
@@ -100,7 +134,7 @@ export function JobList() {
       const result = (await response.json()) as CheckoutResponse;
 
       if (result.orderStatus === "paid") {
-        window.dispatchEvent(new Event("photo-enhancer:jobs-changed"));
+        loadJobs();
         setCheckoutJobId(null);
         return;
       }
@@ -147,51 +181,12 @@ export function JobList() {
     }
   }
 
-  useEffect(() => {
-    let isMounted = true;
-
-    async function loadJobs() {
-      try {
-        const nextJobs = await fetchJobs();
-
-        if (isMounted) {
-          setJobs(nextJobs);
-          setError("");
-        }
-      } catch (loadError) {
-        if (isMounted) {
-          setError(
-            loadError instanceof Error
-              ? loadError.message
-              : "The jobs could not be loaded",
-          );
-        }
-      } finally {
-        if (isMounted) {
-          setIsLoading(false);
-        }
-      }
-    }
-
-    loadJobs();
-    const interval = window.setInterval(loadJobs, 5000);
-    const refreshEvent = () => loadJobs();
-
-    window.addEventListener("photo-enhancer:jobs-changed", refreshEvent);
-
-    return () => {
-      isMounted = false;
-      window.clearInterval(interval);
-      window.removeEventListener("photo-enhancer:jobs-changed", refreshEvent);
-    };
-  }, []);
-
-  if (isLoading) {
-    return <p className="text-sm text-zinc-500">Loading jobs…</p>;
-  }
-
   if (error) {
     return <p className="text-sm text-red-600">{error}</p>;
+  }
+
+  if (jobs === null) {
+    return <p className="text-sm text-zinc-500">Loading jobs…</p>;
   }
 
   if (jobs.length === 0) {
@@ -207,9 +202,7 @@ export function JobList() {
         <button
           aria-label="Refresh jobs"
           className="grid size-8 place-items-center rounded-md text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-500"
-          onClick={() =>
-            window.dispatchEvent(new Event("photo-enhancer:jobs-changed"))
-          }
+          onClick={loadJobs}
           title="Refresh jobs"
           type="button"
         >
