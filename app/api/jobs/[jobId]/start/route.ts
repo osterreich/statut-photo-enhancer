@@ -3,6 +3,8 @@ import { after } from "next/server";
 import { isAIProcessingEnabled } from "@/lib/feature-flags";
 import {
   getJobForOwner,
+  getPhotoQuota,
+  listJobsForOwner,
   savePhotoResponseId,
   startJob,
 } from "@/lib/job-repository";
@@ -17,7 +19,7 @@ import { createS3DownloadUrl } from "@/lib/s3-storage-service";
 import { getSessionOwner } from "@/lib/session";
 
 export async function POST(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ jobId: string }> },
 ) {
   const { jobId } = await params;
@@ -39,6 +41,14 @@ export async function POST(
     );
   }
 
+  const jobs = await listJobsForOwner(owner);
+  const { remaining } = getPhotoQuota(jobs, request.headers.get("X-Time-Zone"));
+  if (photos.length > remaining) {
+    return Response.json(
+      { message: "This job exceeds your remaining daily photo limit." },
+      { status: 429 },
+    );
+  }
   await startJob(jobId, photos);
 
   if (isAIProcessingEnabled()) {

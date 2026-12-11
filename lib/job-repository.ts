@@ -1,5 +1,6 @@
 import { ConditionalCheckFailedException } from "@aws-sdk/client-dynamodb";
 import {
+  paginateQuery,
   PutCommand,
   QueryCommand,
   TransactWriteCommand,
@@ -16,6 +17,8 @@ import {
   type PhotoRecord,
 } from "@/lib/job-types";
 import { getDynamoDbDocumentClient } from "@/lib/dynamodb-client";
+
+const DAILY_PHOTO_LIMIT = 10;
 
 type JobItem = JobRecord & {
   GSI1PK: string;
@@ -197,26 +200,59 @@ export async function markPhotoDraft(jobId: string, photoId: string) {
   );
 }
 
+export function getPhotoQuota(jobs: JobRecord[], timeZone: string | null) {
+  let date: Intl.DateTimeFormat;
+  try {
+    date = new Intl.DateTimeFormat(undefined, { timeZone: timeZone || "UTC" });
+  } catch {
+    date = new Intl.DateTimeFormat(undefined, { timeZone: "UTC" });
+  }
+  const today = date.format(Date.now());
+  let used = 0;
+  for (const { startedAt, photoCount } of jobs) {
+    if (startedAt && date.format(Date.parse(startedAt)) === today) {
+      used += photoCount ?? 0;
+    }
+  }
+
+  return {
+    limit: DAILY_PHOTO_LIMIT,
+    remaining: Math.max(0, DAILY_PHOTO_LIMIT - used),
+  };
+}
+
 export async function startJob(jobId: string, photos: PhotoRecord[]) {
   const timestamp = now();
+  const tableName = getTableName();
+  const jobUpdate = {
+    Update: {
+      ConditionExpression: "attribute_exists(PK)",
+      ExpressionAttributeValues: {
+        ":count": photos.length,
+        ":now": timestamp,
+      },
+      Key: jobKey(jobId),
+      TableName: tableName,
+      UpdateExpression: "SET startedAt = :now, photoCount = :count, updatedAt = :now",
+    },
+  };
+  const updates = photos.map(({ photoId }) => ({
+    Update: {
+      ConditionExpression: "#status = :draft",
+      ExpressionAttributeNames: { "#status": "status" },
+      ExpressionAttributeValues: {
+        ":draft": PHOTO_STATUSES.DRAFT,
+        ":processing": PHOTO_STATUSES.PROCESSING,
+        ":now": timestamp,
+      },
+      Key: photoKey(jobId, photoId),
+      TableName: tableName,
+      UpdateExpression: "SET #status = :processing, updatedAt = :now",
+    },
+  }));
 
   await getDynamoDbDocumentClient().send(
-    new TransactWriteCommand({
-      TransactItems: photos.map(({ photoId }) => ({
-        Update: {
-          ConditionExpression: "#status = :draft",
-          ExpressionAttributeNames: { "#status": "status" },
-          ExpressionAttributeValues: {
-            ":draft": PHOTO_STATUSES.DRAFT,
-            ":processing": PHOTO_STATUSES.PROCESSING,
-            ":now": timestamp,
-          },
-          Key: photoKey(jobId, photoId),
-          TableName: getTableName(),
-          UpdateExpression: "SET #status = :processing, updatedAt = :now",
-        },
-      })),
-    }),
+    new TransactWriteCommand({ TransactItems: [jobUpdate, ...updates] }),
   );
 }
 
@@ -337,22 +373,23 @@ export async function getJobForOwner(
   return result;
 }
 
-export async function listJobsForOwner(
-  owner: JobOwner,
-  limit = 20,
-): Promise<JobRecord[]> {
-  const result = await getDynamoDbDocumentClient().send(
-    new QueryCommand({
+export async function listJobsForOwner(owner: JobOwner): Promise<JobRecord[]> {
+  const pages = paginateQuery(
+    { client: getDynamoDbDocumentClient() },
+    {
       ExpressionAttributeValues: {
         ":ownerKey": ownerIndexKey(owner),
       },
       IndexName: "OwnerIndex",
       KeyConditionExpression: "GSI1PK = :ownerKey",
-      Limit: limit,
       ScanIndexForward: false,
       TableName: getTableName(),
-    }),
+    },
   );
 
-  return (result.Items ?? []).filter(isJobItem).map(toJobRecord);
+  const jobs: JobRecord[] = [];
+  for await (const { Items } of pages) {
+    jobs.push(...(Items ?? []).filter(isJobItem).map(toJobRecord));
+  }
+  return jobs;
 }

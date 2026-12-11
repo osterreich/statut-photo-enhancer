@@ -4,6 +4,7 @@ import {
   createJob,
   createPhoto,
   getJobForOwner,
+  getPhotoQuota,
   listJobsForOwner,
 } from "@/lib/job-repository";
 import { PHOTO_STATUSES } from "@/lib/job-types";
@@ -36,16 +37,18 @@ type CreateJobRequest = {
 
 const JOB_RETENTION_SECONDS = 3 * 24 * 60 * 60;
 const MAX_ADDITIONAL_PROMPT_LENGTH = 1_000;
+const MAX_LISTED_JOBS = 20;
 
 class JobRequestError extends Error {}
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const owner = await getSessionOwner();
     const jobs = await listJobsForOwner(owner);
+    const quota = getPhotoQuota(jobs, request.headers.get("X-Time-Zone"));
 
     const summaries = await Promise.all(
-      jobs.map(async (job) => {
+      jobs.slice(0, MAX_LISTED_JOBS).map(async (job) => {
         const [order, jobWithPhotos] = await Promise.all([
           getOrderForJob(job.jobId),
           getJobForOwner(job.jobId, owner),
@@ -112,7 +115,7 @@ export async function GET() {
       }),
     );
 
-    return Response.json({ jobs: summaries });
+    return Response.json({ jobs: summaries, quota });
   } catch (error) {
     logger.error("JOB", "Jobs listing failed", { error });
 

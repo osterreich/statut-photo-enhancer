@@ -22,8 +22,9 @@ type JobSummary = {
 };
 
 type JobsResponse = {
-  jobs?: JobSummary[];
+  jobs: JobSummary[];
   message?: string;
+  quota: { limit: number; remaining: number };
 };
 
 type CheckoutResponse = {
@@ -43,18 +44,22 @@ type DownloadsResponse = {
 };
 
 export function PhotoJobs() {
-  const [jobs, setJobs] = useState<JobSummary[] | null>(null);
+  const [data, setData] = useState<JobsResponse | null>(null);
   const [error, setError] = useState("");
+  const quota = data?.quota;
 
   function loadJobs() {
-    return fetch("/api/jobs", { cache: "no-store" })
+    return fetch("/api/jobs", {
+      cache: "no-store",
+      headers: { "X-Time-Zone": Intl.DateTimeFormat().resolvedOptions().timeZone },
+    })
       .then(async (response) => {
         const result = (await response.json()) as JobsResponse;
         if (!response.ok) {
           throw new Error(result.message ?? "The jobs could not be loaded");
         }
 
-        setJobs(result.jobs ?? []);
+        setData(result);
         setError("");
       })
       .catch((loadError: unknown) => {
@@ -72,9 +77,14 @@ export function PhotoJobs() {
 
   return (
     <>
+      {quota && (
+        <p aria-live="polite" className="mb-3 text-sm text-zinc-600">
+          Photos left today: {quota.remaining} of {quota.limit}
+        </p>
+      )}
       <UploadForm onUploaded={loadJobs} />
       <div className="mt-10 border-t border-zinc-200 pt-8">
-        <JobList error={error} jobs={jobs} loadJobs={loadJobs} />
+        <JobList error={error} jobs={data?.jobs ?? null} loadJobs={loadJobs} />
       </div>
     </>
   );
@@ -106,12 +116,16 @@ function JobList({
     try {
       const response = await fetch(`/api/jobs/${jobId}/start`, {
         method: "POST",
+        headers: { "X-Time-Zone": Intl.DateTimeFormat().resolvedOptions().timeZone },
       });
-      if (!response.ok) {
+      loadJobs();
+
+      if (response.status === 429) {
+        const { message } = (await response.json()) as { message: string };
+        setStartError(message);
+      } else if (!response.ok) {
         throw new Error("The job could not be started");
       }
-
-      loadJobs();
     } catch (startRequestError) {
       setStartError(
         startRequestError instanceof Error
