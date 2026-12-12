@@ -3,14 +3,14 @@ import { ORDER_STATUSES } from "@/lib/order-types";
 import { getJobForOwner } from "@/lib/job-repository";
 import { areJobPhotosComplete } from "@/lib/job-types";
 import { createS3DownloadUrl } from "@/lib/s3-storage-service";
-import { getSessionOwner } from "@/lib/session";
+import { getRequestIdentity } from "@/lib/session";
 
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ jobId: string }> },
 ) {
   const { jobId } = await params;
-  const owner = await getSessionOwner();
+  const owner = await getRequestIdentity();
   const result = await getJobForOwner(jobId, owner);
 
   if (!result) {

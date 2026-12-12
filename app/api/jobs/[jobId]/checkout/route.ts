@@ -16,7 +16,7 @@ import { areJobPhotosComplete } from "@/lib/job-types";
 import { ORDER_STATUSES } from "@/lib/order-types";
 import { getStripeClient } from "@/lib/stripe-client";
 import { getStripeConfig } from "@/lib/stripe-config";
-import { getSessionOwner } from "@/lib/session";
+import { getRequestIdentity } from "@/lib/session";
 
 const ORDER_RETENTION_SECONDS = 30 * 24 * 60 * 60;
 
@@ -25,7 +25,7 @@ export async function POST(
   { params }: { params: Promise<{ jobId: string }> },
 ) {
   const { jobId } = await params;
-  const owner = await getSessionOwner();
+  const owner = await getRequestIdentity();
   const result = await getJobForOwner(jobId, owner);
 
   if (!result) {

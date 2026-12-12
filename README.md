@@ -49,8 +49,29 @@ normal payment flow.
 
 Downloads always require a paid Stripe order. For development or staging, use a
 100% off promotion code in Stripe Test Mode through the normal Checkout flow.
-The download endpoint still checks the anonymous session owner and only returns
-short-lived signed S3 URLs.
+The download endpoint checks job access and returns short-lived signed S3 URLs.
+
+## Google sign-in
+
+1. Enable managed login on a Cognito User Pool and give it a domain.
+2. Create a Google OAuth **Web application** client. Set the Cognito domain
+   as the authorized origin and `https://<cognito-domain>/oauth2/idpresponse`
+   as the redirect URI. Add its client ID and secret to the pool's Google
+   identity provider. Use the `openid email profile` Google scopes and map
+   `email` and `email_verified`.
+3. Add a public Cognito app client with Google as its provider, the
+   authorization code grant and the `openid` scope. For each environment,
+   add `<APP_URL>/api/auth/callback` as a callback URL and `<APP_URL>/` as a
+   sign-out URL, using the exact app origin.
+4. Set `COGNITO_DOMAIN` (the full HTTPS origin), `COGNITO_USER_POOL_ID`,
+   `COGNITO_APP_CLIENT_ID` and `APP_URL` in the app environment. Keep the
+   Google secret in Cognito. With all three Cognito settings present, the
+   upload page shows **Continue with Google**.
+
+The app session lasts until the Cognito ID token expires. A guest session
+that is present when sign-in starts is linked to the account after a
+successful callback. Linked jobs and their daily usage follow the account
+across devices. Jobs retain their existing expiration dates.
 
 ## DynamoDB jobs table
 
@@ -60,8 +81,9 @@ Jobs and photos are stored in a single-table DynamoDB design. Job records use
 The table definition is in
 `infrastructure/dynamodb-jobs-table.yaml`.
 
-The `OwnerIndex` GSI uses `GSI1PK` and `GSI1SK` so the app can list jobs for
-the current anonymous session without scanning the table.
+The `OwnerIndex` GSI uses `GSI1PK` and `GSI1SK` to list jobs for an account or
+guest session. The app stores two records per claimed session in the same
+table so that it can look up the claim and list an account's claimed sessions.
 
 Set `DYNAMODB_TABLE_NAME` to the deployed table name. `DYNAMODB_REGION` is
 optional and falls back to `S3_REGION`.

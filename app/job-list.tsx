@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
 
 import { UploadForm } from "@/app/upload-form";
 
@@ -22,6 +23,7 @@ type JobSummary = {
 };
 
 type JobsResponse = {
+  auth: { enabled: boolean; signedIn: boolean };
   jobs: JobSummary[];
   message?: string;
   quota: { limit: number; remaining: number };
@@ -47,6 +49,7 @@ export function PhotoJobs() {
   const [data, setData] = useState<JobsResponse | null>(null);
   const [error, setError] = useState("");
   const quota = data?.quota;
+  const auth = data?.auth;
 
   function loadJobs() {
     return fetch("/api/jobs", {
@@ -77,6 +80,23 @@ export function PhotoJobs() {
 
   return (
     <>
+      {auth?.enabled && (
+        <form
+          action={auth.signedIn ? "/api/auth/logout" : "/api/auth/login"}
+          method={auth.signedIn ? "post" : "get"}
+          className="mb-4"
+        >
+          <button
+            type="submit"
+            className="cursor-pointer rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-900 hover:bg-zinc-50"
+          >
+            {auth.signedIn ? "Sign out" : "Continue with Google"}
+          </button>
+        </form>
+      )}
+      <Suspense>
+        <SignInError />
+      </Suspense>
       {quota && (
         <p aria-live="polite" className="mb-3 text-sm text-zinc-600">
           Photos left today: {quota.remaining} of {quota.limit}
@@ -87,6 +107,17 @@ export function PhotoJobs() {
         <JobList error={error} jobs={data?.jobs ?? null} loadJobs={loadJobs} />
       </div>
     </>
+  );
+}
+
+function SignInError() {
+  const searchParams = useSearchParams();
+  if (searchParams.get("auth") !== "failed") return null;
+
+  return (
+    <p role="alert" className="mb-3 text-sm text-red-700">
+      Could not sign in with Google. Try again.
+    </p>
   );
 }
 

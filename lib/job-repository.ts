@@ -8,6 +8,7 @@ import {
 } from "@aws-sdk/lib-dynamodb";
 
 import { getDynamoDbConfig } from "@/lib/dynamodb-config";
+import { getGuestSessionAccount, listClaimedGuestSessions } from "@/lib/guest-session-repository";
 import {
   JOB_OWNER_TYPES,
   PHOTO_STATUSES,
@@ -361,19 +362,23 @@ export async function getJobForOwner(
   owner: JobOwner,
 ): Promise<JobWithPhotos | null> {
   const result = await getJob(jobId);
+  if (!result) return null;
 
-  if (
-    !result ||
-    result.job.ownerId !== owner.ownerId ||
-    result.job.ownerType !== owner.ownerType
-  ) {
-    return null;
+  const { ownerId, ownerType } = result.job;
+  if (ownerId === owner.ownerId && ownerType === owner.ownerType) {
+    return result;
   }
-
-  return result;
+  if (
+    owner.ownerType === JOB_OWNER_TYPES.USER &&
+    ownerType === JOB_OWNER_TYPES.SESSION &&
+    (await getGuestSessionAccount(ownerId)) === owner.ownerId
+  ) {
+    return result;
+  }
+  return null;
 }
 
-export async function listJobsForOwner(owner: JobOwner): Promise<JobRecord[]> {
+async function queryJobsForOwner(owner: JobOwner): Promise<JobRecord[]> {
   const pages = paginateQuery(
     { client: getDynamoDbDocumentClient() },
     {
@@ -392,4 +397,17 @@ export async function listJobsForOwner(owner: JobOwner): Promise<JobRecord[]> {
     jobs.push(...(Items ?? []).filter(isJobItem).map(toJobRecord));
   }
   return jobs;
+}
+
+export async function listJobsForOwner(owner: JobOwner): Promise<JobRecord[]> {
+  if (owner.ownerType === JOB_OWNER_TYPES.SESSION) return queryJobsForOwner(owner);
+
+  const claimedSessionIds = await listClaimedGuestSessions(owner.ownerId);
+  const jobLists = await Promise.all([
+    queryJobsForOwner(owner),
+    ...claimedSessionIds.map((ownerId) =>
+      queryJobsForOwner({ ownerId, ownerType: JOB_OWNER_TYPES.SESSION }),
+    ),
+  ]);
+  return jobLists.flat().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }

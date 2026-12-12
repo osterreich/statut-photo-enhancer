@@ -1,15 +1,18 @@
 import { randomUUID } from "node:crypto";
 
+import { cognito } from "@/lib/cognito";
+import { isFreeBetaEnabled } from "@/lib/feature-flags";
 import {
   createJob,
   createPhoto,
-  getJobForOwner,
+  getJob,
   getPhotoQuota,
   listJobsForOwner,
 } from "@/lib/job-repository";
-import { PHOTO_STATUSES } from "@/lib/job-types";
+import { JOB_OWNER_TYPES, PHOTO_STATUSES } from "@/lib/job-types";
 import { logger } from "@/lib/logger";
 import { getOrderForJob } from "@/lib/order-repository";
+import { getRequestIdentity } from "@/lib/session";
 import { getUploadConfig } from "@/lib/upload-config";
 import {
   ALLOWED_IMAGE_TYPES,
@@ -20,8 +23,6 @@ import {
   createPhotoUploadKey,
   createPresignedUpload,
 } from "@/lib/s3-upload-service";
-import { getSessionOwner } from "@/lib/session";
-import { isFreeBetaEnabled } from "@/lib/feature-flags";
 
 type CreateJobPhotoRequest = {
   contentType?: unknown;
@@ -43,7 +44,7 @@ class JobRequestError extends Error {}
 
 export async function GET(request: Request) {
   try {
-    const owner = await getSessionOwner();
+    const owner = await getRequestIdentity();
     const jobs = await listJobsForOwner(owner);
     const quota = getPhotoQuota(jobs, request.headers.get("X-Time-Zone"));
 
@@ -51,9 +52,11 @@ export async function GET(request: Request) {
       jobs.slice(0, MAX_LISTED_JOBS).map(async (job) => {
         const [order, jobWithPhotos] = await Promise.all([
           getOrderForJob(job.jobId),
-          getJobForOwner(job.jobId, owner),
+          getJob(job.jobId),
         ]);
-        const records = jobWithPhotos?.photos ?? [];
+        if (!jobWithPhotos) return null;
+
+        const records = jobWithPhotos.photos;
         const totalPhotos = records.length;
         const photos = records
           .filter(
@@ -115,7 +118,14 @@ export async function GET(request: Request) {
       }),
     );
 
-    return Response.json({ jobs: summaries, quota });
+    return Response.json({
+      jobs: summaries.filter((job) => job !== null),
+      quota,
+      auth: {
+        enabled: Boolean(cognito),
+        signedIn: owner.ownerType === JOB_OWNER_TYPES.USER,
+      },
+    });
   } catch (error) {
     logger.error("JOB", "Jobs listing failed", { error });
 
@@ -211,7 +221,7 @@ export async function POST(request: Request) {
     });
 
     const jobId = randomUUID();
-    const owner = await getSessionOwner();
+    const owner = await getRequestIdentity();
 
     await createJob({
       additionalPrompt: additionalPrompt || undefined,

@@ -1,14 +1,14 @@
 import { getJobForOwner, markPhotoDraft } from "@/lib/job-repository";
 import { PHOTO_STATUSES } from "@/lib/job-types";
 import { confirmS3Upload } from "@/lib/s3-storage-service";
-import { getSessionOwner } from "@/lib/session";
+import { getRequestIdentity } from "@/lib/session";
 
 export async function POST(
   _request: Request,
   { params }: { params: Promise<{ jobId: string; photoId: string }> },
 ) {
   const { jobId, photoId } = await params;
-  const owner = await getSessionOwner();
+  const owner = await getRequestIdentity();
   const result = await getJobForOwner(jobId, owner);
   const photo = result?.photos.find((item) => item.photoId === photoId);
 

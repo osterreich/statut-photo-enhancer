@@ -1,6 +1,6 @@
 import { getJobForOwner } from "@/lib/job-repository";
 import { PHOTO_STATUSES } from "@/lib/job-types";
-import { getSessionOwner } from "@/lib/session";
+import { getRequestIdentity } from "@/lib/session";
 import { createS3DownloadUrl } from "@/lib/s3-storage-service";
 
 export async function GET(
@@ -8,7 +8,7 @@ export async function GET(
   { params }: { params: Promise<{ jobId: string; photoId: string }> },
 ) {
   const { jobId, photoId } = await params;
-  const owner = await getSessionOwner();
+  const owner = await getRequestIdentity();
   const result = await getJobForOwner(jobId, owner);
   const photo = result?.photos.find((item) => item.photoId === photoId);
   const original = new URL(request.url).searchParams.has("original");
@@ -26,8 +26,7 @@ export async function GET(
 
   return new Response(null, {
     headers: {
-      // The URL is stable, but the signed S3 URL behind it is short-lived.
-      "Cache-Control": "private, max-age=300",
+      "Cache-Control": "private, no-store",
       Location: previewUrl,
     },
     status: 307,
