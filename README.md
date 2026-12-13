@@ -16,15 +16,16 @@ Open http://localhost:3000.
 
 `POST /api/jobs` issues short-lived presigned S3 upload policies. The browser
 uploads directly to S3 and confirms each upload with Next.js, which marks
-the photo as `draft`. Once the uploads finish, **Start** appears under **Your jobs**.
+the photo as `draft`. **Upload and enhance** starts processing automatically
+once every upload is confirmed.
 
-**Start** submits one background OpenAI request per photo with
+Processing submits one background OpenAI request per photo with
 `OPENAI_IMAGE_EDIT_PROMPT` and any additional instructions from the form.
 Configure a project webhook at `https://YOUR_DOMAIN/api/webhooks/openai`, subscribe
 to `response.completed`, and set the signing secret as `OPENAI_WEBHOOK_SECRET`.
 Subscribe to `response.failed` and `response.incomplete` to log those outcomes.
-The route verifies the signature and confirms receipt. After responding, it
-retrieves the result and stores a quality-90 JPEG and watermarked preview in S3.
+For a completed edit, the route verifies the signature, retrieves the result,
+and stores a quality-90 JPEG and watermarked preview in S3 before returning `204`.
 `IMAGE_EDIT_MAX_EDGE` accepts a maximum longer edge in pixels (default `1600`), fixed dimensions such as `1600x1200`, or `auto` to let OpenAI choose.
 
 The upload form also has a “Remove construction debris” option. When selected,

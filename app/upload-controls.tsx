@@ -17,13 +17,11 @@ export function UploadButton({
       disabled={isUploading}
       type="submit"
     >
-      {isUploading
-        ? uploadedCount > 0
-          ? `Uploading ${uploadedCount}/${selectedCount}…`
-          : "Starting upload…"
-        : selectedCount > 0
-          ? `Upload ${selectedCount} photo${selectedCount === 1 ? "" : "s"}`
-          : "Upload photos"}
+      {!isUploading
+        ? "Upload and enhance"
+        : uploadedCount === selectedCount
+          ? "Starting enhancement…"
+          : `Uploading ${uploadedCount}/${selectedCount}…`}
     </button>
   );
 }

@@ -22,7 +22,11 @@ function getErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
 }
 
-export function UploadForm({ onUploaded }: { onUploaded: () => void }) {
+export function UploadForm({
+  startProcessing,
+}: {
+  startProcessing: (jobId: string) => Promise<void>;
+}) {
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [previews, setPreviews] = useState<FilePreview[]>([]);
   const [isDragging, setIsDragging] = useState(false);
@@ -64,8 +68,11 @@ export function UploadForm({ onUploaded }: { onUploaded: () => void }) {
   }
 
   function handleFileSelection(fileList: FileList | File[]) {
-    const files = Array.from(fileList);
+    if (isUploading) {
+      return;
+    }
 
+    const files = Array.from(fileList);
     if (files.length === 0) {
       return;
     }
@@ -201,6 +208,7 @@ export function UploadForm({ onUploaded }: { onUploaded: () => void }) {
     setIsUploading(true);
     setUploadedCount(0);
     setState({ kind: "idle", message: "Creating job…" });
+    let uploadsConfirmed = false;
 
     try {
       const createJobResponse = await fetch("/api/jobs", {
@@ -253,24 +261,33 @@ export function UploadForm({ onUploaded }: { onUploaded: () => void }) {
         setUploadedCount((count) => count + 1);
       }
 
+      uploadsConfirmed = true;
+      setState({ kind: "idle", message: "" });
+      await startProcessing(createJobResult.jobId);
       setState({
         kind: "success",
         jobId: createJobResult.jobId,
-        message: "Photos uploaded. Select Start in Your jobs.",
+        message: "Enhancement started.",
       });
-      clearPreviews();
-      setSelectedFiles([]);
-      setUploadedCount(0);
-      setAdditionalPrompt("");
-      setRemoveConstructionDebris(false);
-      form.reset();
-      onUploaded();
     } catch (error) {
       setState({
         kind: "error",
-        message: getErrorMessage(error, "The photos could not be uploaded"),
+        message: getErrorMessage(
+          error,
+          uploadsConfirmed
+            ? "The job could not be started"
+            : "The photos could not be uploaded",
+        ),
       });
     } finally {
+      if (uploadsConfirmed) {
+        clearPreviews();
+        setSelectedFiles([]);
+        setUploadedCount(0);
+        setAdditionalPrompt("");
+        setRemoveConstructionDebris(false);
+        form.reset();
+      }
       setIsUploading(false);
     }
   }

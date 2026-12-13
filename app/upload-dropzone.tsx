@@ -113,6 +113,7 @@ export function UploadDropzone({
       <input
         accept={ALLOWED_IMAGE_TYPES.join(",")}
         className="sr-only"
+        disabled={isUploading}
         id="image-file"
         multiple
         name="file"

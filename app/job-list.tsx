@@ -74,6 +74,25 @@ export function PhotoJobs() {
       });
   }
 
+  async function startProcessing(jobId: string) {
+    try {
+      const response = await fetch(`/api/jobs/${jobId}/start`, {
+        method: "POST",
+        headers: { "X-Time-Zone": Intl.DateTimeFormat().resolvedOptions().timeZone },
+      });
+
+      if (response.status === 429) {
+        const { message } = (await response.json()) as { message: string };
+        throw new Error(message);
+      }
+      if (!response.ok) {
+        throw new Error("The job could not be started");
+      }
+    } finally {
+      loadJobs();
+    }
+  }
+
   useEffect(() => {
     loadJobs();
   }, []);
@@ -102,7 +121,7 @@ export function PhotoJobs() {
           Photos left today: {quota.remaining} of {quota.limit}
         </p>
       )}
-      <UploadForm onUploaded={loadJobs} />
+      <UploadForm startProcessing={startProcessing} />
       <div className="mt-10 border-t border-zinc-200 pt-8">
         <JobList error={error} jobs={data?.jobs ?? null} loadJobs={loadJobs} />
       </div>
@@ -130,8 +149,6 @@ function JobList({
   jobs: JobSummary[] | null;
   loadJobs: () => void;
 }) {
-  const [startingJobId, setStartingJobId] = useState<string | null>(null);
-  const [startError, setStartError] = useState("");
   const [checkoutJobId, setCheckoutJobId] = useState<string | null>(null);
   const [checkoutError, setCheckoutError] = useState("");
   const [downloadJobId, setDownloadJobId] = useState<string | null>(null);
@@ -139,34 +156,6 @@ function JobList({
     Record<string, DownloadsResponse["downloads"]>
   >({});
   const [downloadError, setDownloadError] = useState("");
-
-  async function startJob(jobId: string) {
-    setStartingJobId(jobId);
-    setStartError("");
-
-    try {
-      const response = await fetch(`/api/jobs/${jobId}/start`, {
-        method: "POST",
-        headers: { "X-Time-Zone": Intl.DateTimeFormat().resolvedOptions().timeZone },
-      });
-      loadJobs();
-
-      if (response.status === 429) {
-        const { message } = (await response.json()) as { message: string };
-        setStartError(message);
-      } else if (!response.ok) {
-        throw new Error("The job could not be started");
-      }
-    } catch (startRequestError) {
-      setStartError(
-        startRequestError instanceof Error
-          ? startRequestError.message
-          : "The job could not be started",
-      );
-    } finally {
-      setStartingJobId(null);
-    }
-  }
 
   async function startCheckout(jobId: string) {
     setCheckoutJobId(jobId);
@@ -267,9 +256,8 @@ function JobList({
       </div>
       <ul className="space-y-2">
         {jobs.map((job) => {
-          const draft = job.status === "draft";
           const progressCount =
-            draft || job.status === "uploading"
+            job.status === "draft" || job.status === "uploading"
               ? job.uploadedPhotos
               : job.completedPhotos + job.failedPhotos;
           const progress = Math.round(
@@ -303,16 +291,6 @@ function JobList({
               <p className="mt-2 text-xs text-zinc-500">
                 {new Date(job.createdAt).toLocaleString()}
               </p>
-              {draft && (
-                <button
-                  className="mt-3 w-full rounded-full bg-zinc-950 px-4 py-2 text-sm font-medium text-white transition hover:bg-zinc-700 disabled:cursor-not-allowed disabled:bg-zinc-300"
-                  disabled={startingJobId !== null}
-                  onClick={() => startJob(job.jobId)}
-                  type="button"
-                >
-                  {startingJobId === job.jobId ? "Starting…" : "Start"}
-                </button>
-              )}
               {job.photos.length > 0 && (
                 <div className="mt-3 grid grid-cols-4 gap-2">
                   {job.photos.map((photo) => (
@@ -388,7 +366,6 @@ function JobList({
           );
         })}
       </ul>
-      {startError && <p className="text-sm text-red-600">{startError}</p>}
       {checkoutError && <p className="text-sm text-red-600">{checkoutError}</p>}
       {downloadError && <p className="text-sm text-red-600">{downloadError}</p>}
     </section>
