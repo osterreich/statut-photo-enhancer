@@ -1,5 +1,3 @@
-import { after } from "next/server";
-
 import { isAIProcessingEnabled } from "@/lib/feature-flags";
 import {
   getJobForOwner,
@@ -77,9 +75,11 @@ export async function POST(
       throw failure.reason;
     }
   } else {
-    after(async () => {
-      await Promise.all(photos.map(processOriginalPhoto));
-    });
+    const results = await Promise.allSettled(photos.map(processOriginalPhoto));
+    const failure = results.find((result) => result.status === "rejected");
+    if (failure) {
+      throw failure.reason;
+    }
   }
 
   return Response.json({ jobId }, { status: 202 });
