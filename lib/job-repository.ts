@@ -1,4 +1,7 @@
-import { ConditionalCheckFailedException } from "@aws-sdk/client-dynamodb";
+import {
+  ConditionalCheckFailedException,
+  TransactionCanceledException,
+} from "@aws-sdk/client-dynamodb";
 import {
   paginateQuery,
   PutCommand,
@@ -18,6 +21,7 @@ import {
   type PhotoRecord,
 } from "@/lib/job-types";
 import { getDynamoDbDocumentClient } from "@/lib/dynamodb-client";
+import { ORDER_STATUSES } from "@/lib/order-types";
 
 const DAILY_PHOTO_LIMIT = 10;
 
@@ -360,9 +364,10 @@ export async function getJob(jobId: string): Promise<JobWithPhotos | null> {
 export async function getJobForOwner(
   jobId: string,
   owner: JobOwner,
+  { includeDeleted = false } = {},
 ): Promise<JobWithPhotos | null> {
   const result = await getJob(jobId);
-  if (!result) return null;
+  if (!result || (result.job.deletedAt && !includeDeleted)) return null;
 
   const { ownerId, ownerType } = result.job;
   if (ownerId === owner.ownerId && ownerType === owner.ownerType) {
@@ -376,6 +381,57 @@ export async function getJobForOwner(
     return result;
   }
   return null;
+}
+
+export async function markJobDeleted(jobId: string): Promise<boolean> {
+  const key = jobKey(jobId);
+  const tableName = getTableName();
+  try {
+    await getDynamoDbDocumentClient().send(
+      new TransactWriteCommand({
+        TransactItems: [
+          {
+            Update: {
+              ConditionExpression: "attribute_exists(PK)",
+              ExpressionAttributeValues: { ":now": now() },
+              Key: key,
+              TableName: tableName,
+              UpdateExpression: "SET deletedAt = if_not_exists(deletedAt, :now)",
+            },
+          },
+          {
+            ConditionCheck: {
+              ConditionExpression: "attribute_not_exists(PK) OR #status <> :pending",
+              ExpressionAttributeNames: { "#status": "status" },
+              ExpressionAttributeValues: { ":pending": ORDER_STATUSES.PENDING },
+              Key: { ...key, SK: "ORDER" },
+              TableName: tableName,
+            },
+          },
+        ],
+      }),
+    );
+    return true;
+  } catch (error) {
+    if (
+      error instanceof TransactionCanceledException &&
+      error.CancellationReasons?.[1]?.Code === "ConditionalCheckFailed"
+    ) {
+      return false;
+    }
+    throw error;
+  }
+}
+
+export async function deletePhotoRecords(jobId: string, photos: PhotoRecord[]) {
+  const tableName = getTableName();
+  await getDynamoDbDocumentClient().send(
+    new TransactWriteCommand({
+      TransactItems: photos.map(({ photoId }) => ({
+        Delete: { Key: photoKey(jobId, photoId), TableName: tableName },
+      })),
+    }),
+  );
 }
 
 async function queryJobsForOwner(owner: JobOwner): Promise<JobRecord[]> {

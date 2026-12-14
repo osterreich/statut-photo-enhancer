@@ -31,6 +31,7 @@ export type JobRecord = {
   additionalPrompt?: string;
   removeConstructionDebris?: boolean;
   createdAt: string;
+  deletedAt?: string;
   startedAt?: string;
   photoCount?: number;
   updatedAt: string;
@@ -60,5 +61,14 @@ export function areJobPhotosComplete({ photos }: JobWithPhotos): boolean {
   return (
     photos.length > 0 &&
     photos.every((photo) => photo.status === PHOTO_STATUSES.COMPLETED)
+  );
+}
+
+export function canDeleteJobPhotos(photos: PhotoRecord[]): boolean {
+  return (
+    photos.length > 0 &&
+    photos.every(
+      ({ status }) => status === PHOTO_STATUSES.COMPLETED || status === PHOTO_STATUSES.FAILED,
+    )
   );
 }

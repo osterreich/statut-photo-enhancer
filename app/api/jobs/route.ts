@@ -9,9 +9,10 @@ import {
   getPhotoQuota,
   listJobsForOwner,
 } from "@/lib/job-repository";
-import { JOB_OWNER_TYPES, PHOTO_STATUSES } from "@/lib/job-types";
+import { canDeleteJobPhotos, JOB_OWNER_TYPES, PHOTO_STATUSES } from "@/lib/job-types";
 import { logger } from "@/lib/logger";
 import { getOrderForJob } from "@/lib/order-repository";
+import { ORDER_STATUSES } from "@/lib/order-types";
 import { getRequestIdentity } from "@/lib/session";
 import { getUploadConfig } from "@/lib/upload-config";
 import {
@@ -48,13 +49,14 @@ export async function GET(request: Request) {
     const jobs = await listJobsForOwner(owner);
     const quota = getPhotoQuota(jobs, request.headers.get("X-Time-Zone"));
 
+    const listedJobs = jobs.filter(({ deletedAt }) => !deletedAt).slice(0, MAX_LISTED_JOBS);
     const summaries = await Promise.all(
-      jobs.slice(0, MAX_LISTED_JOBS).map(async (job) => {
+      listedJobs.map(async (job) => {
         const [order, jobWithPhotos] = await Promise.all([
           getOrderForJob(job.jobId),
           getJob(job.jobId),
         ]);
-        if (!jobWithPhotos) return null;
+        if (!jobWithPhotos || jobWithPhotos.job.deletedAt) return null;
 
         const records = jobWithPhotos.photos;
         const totalPhotos = records.length;
@@ -112,6 +114,7 @@ export async function GET(request: Request) {
           failedPhotos,
           freeBeta: isFreeBetaEnabled(),
           jobId: job.jobId,
+          canDelete: order?.status !== ORDER_STATUSES.PENDING && canDeleteJobPhotos(records),
           canDownload: order?.status === "paid",
           orderStatus: order?.status ?? null,
           photos,

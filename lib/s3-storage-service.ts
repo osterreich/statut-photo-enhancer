@@ -1,4 +1,5 @@
 import {
+  DeleteObjectsCommand,
   GetObjectCommand,
   HeadObjectCommand,
   PutObjectCommand,
@@ -87,6 +88,19 @@ export async function writeS3Object({
       Key: key,
     }),
   );
+}
+
+export async function deleteS3Objects(keys: string[]): Promise<void> {
+  const result = await getS3Client().send(
+    new DeleteObjectsCommand({
+      Bucket: getUploadConfig().bucketName,
+      Delete: { Objects: keys.map((Key) => ({ Key })), Quiet: true },
+    }),
+  );
+
+  if (result.Errors?.length) {
+    throw new Error(`S3 object deletion failed: ${result.Errors.map(({ Code }) => Code).join(", ")}`);
+  }
 }
 
 export async function createS3DownloadUrl(

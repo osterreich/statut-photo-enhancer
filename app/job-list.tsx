@@ -7,6 +7,7 @@ import { JobPhotoGallery, type JobPhoto } from "@/app/job-photo-gallery";
 import { UploadForm } from "@/app/upload-form";
 
 type JobSummary = {
+  canDelete: boolean;
   canDownload: boolean;
   completedPhotos: number;
   createdAt: string;
@@ -143,15 +144,38 @@ function JobList({
 }: {
   error: string;
   jobs: JobSummary[] | null;
-  loadJobs: () => void;
+  loadJobs: () => Promise<void>;
 }) {
+  const [deleteJobId, setDeleteJobId] = useState<string | null>(null);
   const [downloadJobId, setDownloadJobId] = useState<string | null>(null);
-  const [downloadError, setDownloadError] = useState("");
+  const [actionError, setActionError] = useState("");
+
+  async function deleteJob(jobId: string) {
+    if (!window.confirm("Permanently delete this job and all its photos?")) return;
+
+    setDeleteJobId(jobId);
+    setActionError("");
+
+    try {
+      const response = await fetch(`/api/jobs/${jobId}`, { method: "DELETE" });
+      if (!response.ok) {
+        const { message } = (await response.json()) as { message?: string };
+        throw new Error(message ?? "The job could not be deleted");
+      }
+      await loadJobs();
+    } catch (deleteError) {
+      setActionError(
+        deleteError instanceof Error ? deleteError.message : "The job could not be deleted",
+      );
+    } finally {
+      setDeleteJobId(null);
+    }
+  }
 
   async function downloadJob(job: JobSummary) {
     const { jobId } = job;
     setDownloadJobId(jobId);
-    setDownloadError("");
+    setActionError("");
 
     try {
       if (!job.canDownload) {
@@ -202,7 +226,7 @@ function JobList({
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (downloadLoadError) {
-      setDownloadError(
+      setActionError(
         downloadLoadError instanceof Error
           ? downloadLoadError.message
           : "The ZIP could not be prepared",
@@ -310,7 +334,7 @@ function JobList({
                 <>
                   <button
                     className="mt-3 w-full rounded-full bg-zinc-950 px-4 py-2 text-sm font-medium text-white transition hover:bg-zinc-700 disabled:cursor-not-allowed disabled:bg-zinc-300"
-                    disabled={downloadJobId !== null}
+                    disabled={downloadJobId !== null || deleteJobId !== null}
                     onClick={() => downloadJob(job)}
                     type="button"
                   >
@@ -323,12 +347,22 @@ function JobList({
                   )}
                 </>
               )}
+              {job.canDelete && (
+                <button
+                  className="mt-3 rounded-md px-2 py-1 text-sm font-medium text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  disabled={deleteJobId !== null || downloadJobId !== null}
+                  onClick={() => deleteJob(job.jobId)}
+                  type="button"
+                >
+                  {deleteJobId === job.jobId ? "Deleting…" : "Delete job"}
+                </button>
+              )}
             </li>
           );
         })}
       </ul>
-      {downloadError && (
-        <p role="alert" className="text-sm text-red-600">{downloadError}</p>
+      {actionError && (
+        <p role="alert" className="text-sm text-red-600">{actionError}</p>
       )}
     </section>
   );

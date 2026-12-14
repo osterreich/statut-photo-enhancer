@@ -90,8 +90,9 @@ Set `DYNAMODB_TABLE_NAME` to the deployed table name. `DYNAMODB_REGION` is
 optional and falls back to `S3_REGION`.
 
 The app runtime role needs `dynamodb:PutItem`, `dynamodb:GetItem`,
-`dynamodb:Query`, and `dynamodb:UpdateItem` on the table and its
-`OwnerIndex` index.
+`dynamodb:Query`, `dynamodb:UpdateItem`, `dynamodb:DeleteItem`, and
+`dynamodb:ConditionCheckItem` on the table. `dynamodb:Query` also covers
+the `OwnerIndex` index.
 
 For anonymous users, jobs are associated with a hashed session identifier.
 The raw session identifier is stored only in an `HttpOnly` cookie named
@@ -126,7 +127,7 @@ The S3 bucket should remain private. Give the local AWS identity and the Amplify
   "Statement": [
     {
       "Effect": "Allow",
-      "Action": ["s3:GetObject", "s3:PutObject"],
+      "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
       "Resource": [
         "arn:aws:s3:::YOUR_BUCKET_NAME/uploads/*",
         "arn:aws:s3:::YOUR_BUCKET_NAME/processed/*"

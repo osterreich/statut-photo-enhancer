@@ -1,7 +1,7 @@
 import { ConditionalCheckFailedException } from "@aws-sdk/client-dynamodb";
 import {
   GetCommand,
-  PutCommand,
+  TransactWriteCommand,
   UpdateCommand,
 } from "@aws-sdk/lib-dynamodb";
 
@@ -46,6 +46,16 @@ function getTableName(): string {
   return getDynamoDbConfig().tableName;
 }
 
+function activeJobCheck(jobId: string) {
+  return {
+    ConditionCheck: {
+      ConditionExpression: "attribute_exists(PK) AND attribute_not_exists(deletedAt)",
+      Key: { ...orderKey(jobId), SK: "JOB" },
+      TableName: getTableName(),
+    },
+  };
+}
+
 function toOrderRecord(item: OrderItem): OrderRecord {
   return Object.fromEntries(
     Object.entries(item).filter(
@@ -84,10 +94,17 @@ export async function createOrder(input: CreateOrderInput): Promise<OrderRecord>
   };
 
   await getDynamoDbDocumentClient().send(
-    new PutCommand({
-      ConditionExpression: "attribute_not_exists(PK)",
-      Item: item,
-      TableName: getTableName(),
+    new TransactWriteCommand({
+      TransactItems: [
+        activeJobCheck(input.jobId),
+        {
+          Put: {
+            ConditionExpression: "attribute_not_exists(PK)",
+            Item: item,
+            TableName: getTableName(),
+          },
+        },
+      ],
     }),
   );
 
@@ -99,22 +116,29 @@ export async function resetOrderForCheckout(
   expiresAt: number,
 ): Promise<void> {
   await getDynamoDbDocumentClient().send(
-    new UpdateCommand({
-      ConditionExpression: "#status = :failed OR #status = :expired",
-      ExpressionAttributeNames: {
-        "#status": "status",
-      },
-      ExpressionAttributeValues: {
-        ":expired": ORDER_STATUSES.EXPIRED,
-        ":failed": ORDER_STATUSES.FAILED,
-        ":pending": ORDER_STATUSES.PENDING,
-        ":timestamp": now(),
-        ":expiresAt": expiresAt,
-      },
-      Key: orderKey(jobId),
-      TableName: getTableName(),
-      UpdateExpression:
-        "SET #status = :pending, expiresAt = :expiresAt, updatedAt = :timestamp REMOVE stripeCheckoutSessionId, checkoutUrl, stripePaymentIntentId, customerEmail, paidAt",
+    new TransactWriteCommand({
+      TransactItems: [
+        activeJobCheck(jobId),
+        {
+          Update: {
+            ConditionExpression: "#status = :failed OR #status = :expired",
+            ExpressionAttributeNames: {
+              "#status": "status",
+            },
+            ExpressionAttributeValues: {
+              ":expired": ORDER_STATUSES.EXPIRED,
+              ":failed": ORDER_STATUSES.FAILED,
+              ":pending": ORDER_STATUSES.PENDING,
+              ":timestamp": now(),
+              ":expiresAt": expiresAt,
+            },
+            Key: orderKey(jobId),
+            TableName: getTableName(),
+            UpdateExpression:
+              "SET #status = :pending, expiresAt = :expiresAt, updatedAt = :timestamp REMOVE stripeCheckoutSessionId, checkoutUrl, stripePaymentIntentId, customerEmail, paidAt",
+          },
+        },
+      ],
     }),
   );
 }
