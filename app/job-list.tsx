@@ -31,7 +31,6 @@ type JobsResponse = {
 
 type CheckoutResponse = {
   checkoutUrl?: string;
-  freeBeta?: boolean;
   message?: string;
   orderStatus?: string;
 };
@@ -39,7 +38,6 @@ type CheckoutResponse = {
 type DownloadsResponse = {
   downloads?: {
     fileName: string;
-    photoId: string;
     url: string;
   }[];
   message?: string;
@@ -149,66 +147,67 @@ function JobList({
   jobs: JobSummary[] | null;
   loadJobs: () => void;
 }) {
-  const [checkoutJobId, setCheckoutJobId] = useState<string | null>(null);
-  const [checkoutError, setCheckoutError] = useState("");
   const [downloadJobId, setDownloadJobId] = useState<string | null>(null);
-  const [downloadLinks, setDownloadLinks] = useState<
-    Record<string, DownloadsResponse["downloads"]>
-  >({});
   const [downloadError, setDownloadError] = useState("");
 
-  async function startCheckout(jobId: string) {
-    setCheckoutJobId(jobId);
-    setCheckoutError("");
-
-    try {
-      const response = await fetch(`/api/jobs/${jobId}/checkout`, {
-        method: "POST",
-      });
-      const result = (await response.json()) as CheckoutResponse;
-
-      if (result.orderStatus === "paid") {
-        loadJobs();
-        setCheckoutJobId(null);
-        return;
-      }
-
-      if (!response.ok || !result.checkoutUrl) {
-        throw new Error(result.message ?? "Checkout could not be started");
-      }
-
-      window.location.assign(result.checkoutUrl);
-    } catch (checkoutLoadError) {
-      setCheckoutError(
-        checkoutLoadError instanceof Error
-          ? checkoutLoadError.message
-          : "Checkout could not be started",
-      );
-      setCheckoutJobId(null);
-    }
-  }
-
-  async function loadDownloads(jobId: string) {
+  async function downloadJob(job: JobSummary) {
+    const { jobId } = job;
     setDownloadJobId(jobId);
     setDownloadError("");
 
     try {
+      if (!job.canDownload) {
+        const response = await fetch(`/api/jobs/${jobId}/checkout`, {
+          method: "POST",
+        });
+        const result = (await response.json()) as CheckoutResponse;
+
+        if (!response.ok) {
+          throw new Error(result.message ?? "Checkout could not be started");
+        }
+
+        if (result.checkoutUrl) {
+          window.location.assign(result.checkoutUrl);
+          return;
+        }
+
+        if (result.orderStatus !== "paid") {
+          throw new Error(result.message ?? "Checkout could not be started");
+        }
+        loadJobs();
+      }
+
       const response = await fetch(`/api/jobs/${jobId}/download`);
       const result = (await response.json()) as DownloadsResponse;
 
-      if (!response.ok || !result.downloads) {
-        throw new Error(result.message ?? "Downloads could not be prepared");
+      if (!response.ok || !result.downloads?.length) {
+        throw new Error(result.message ?? "The ZIP could not be prepared");
       }
 
-      setDownloadLinks((current) => ({
-        ...current,
-        [jobId]: result.downloads,
-      }));
+      const { zipSync } = await import("fflate");
+      const photos = await Promise.all(
+        result.downloads.map(async ({ fileName, url }) => {
+          const photo = await fetch(url);
+          if (!photo.ok) {
+            throw new Error(`Could not download ${fileName}`);
+          }
+          return [fileName, new Uint8Array(await photo.arrayBuffer())] as const;
+        }),
+      );
+      const archive = zipSync(Object.fromEntries(photos), { level: 0 });
+      const url = URL.createObjectURL(
+        new Blob([archive], { type: "application/zip" }),
+      );
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `photos-${jobId}.zip`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (downloadLoadError) {
       setDownloadError(
         downloadLoadError instanceof Error
           ? downloadLoadError.message
-          : "Downloads could not be prepared",
+          : "The ZIP could not be prepared",
       );
     } finally {
       setDownloadJobId(null);
@@ -263,6 +262,21 @@ function JobList({
           const progress = Math.round(
             (progressCount / Math.max(job.totalPhotos, 1)) * 100,
           );
+          let downloadLabel = "Download ZIP";
+          if (!job.canDownload) {
+            downloadLabel =
+              job.orderStatus === "pending"
+                ? "Continue to payment"
+                : job.freeBeta
+                  ? "Download ZIP for free"
+                  : "Download for $5";
+          }
+          if (downloadJobId === job.jobId) {
+            downloadLabel =
+              job.canDownload || job.freeBeta
+                ? "Preparing ZIP…"
+                : "Opening checkout…";
+          }
 
           return (
             <li
@@ -311,63 +325,30 @@ function JobList({
                   ))}
                 </div>
               )}
-              {job.status === "completed" &&
-                (job.canDownload ? (
-                  <>
-                    <button
-                      className="mt-3 w-full rounded-full bg-zinc-950 px-4 py-2 text-sm font-medium text-white transition hover:bg-zinc-700 disabled:cursor-not-allowed disabled:bg-zinc-300"
-                      disabled={downloadJobId === job.jobId}
-                      onClick={() => loadDownloads(job.jobId)}
-                      type="button"
-                    >
-                      {downloadJobId === job.jobId
-                        ? "Preparing downloads…"
-                        : "Download photos"}
-                    </button>
-                    {downloadLinks[job.jobId] && (
-                      <ul className="mt-2 space-y-1 text-sm">
-                        {downloadLinks[job.jobId]?.map((download) => (
-                          <li key={download.photoId}>
-                            <a
-                              className="text-zinc-700 underline hover:text-zinc-950"
-                              href={download.url}
-                              rel="noreferrer"
-                              target="_blank"
-                            >
-                              {download.fileName}
-                            </a>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                    {job.orderStatus === "paid" && (
-                      <p className="mt-2 text-sm font-medium text-emerald-700">
-                        Paid
-                      </p>
-                    )}
-                  </>
-                ) : (
+              {job.status === "completed" && (
+                <>
                   <button
                     className="mt-3 w-full rounded-full bg-zinc-950 px-4 py-2 text-sm font-medium text-white transition hover:bg-zinc-700 disabled:cursor-not-allowed disabled:bg-zinc-300"
-                    disabled={checkoutJobId === job.jobId}
-                    onClick={() => startCheckout(job.jobId)}
+                    disabled={downloadJobId !== null}
+                    onClick={() => downloadJob(job)}
                     type="button"
                   >
-                    {checkoutJobId === job.jobId
-                      ? "Opening checkout…"
-                      : job.orderStatus === "pending"
-                        ? "Continue to payment"
-                      : job.freeBeta
-                        ? "Download for free"
-                        : "Download for $5"}
+                    {downloadLabel}
                   </button>
-                ))}
+                  {job.canDownload && job.orderStatus === "paid" && (
+                    <p className="mt-2 text-sm font-medium text-emerald-700">
+                      Paid
+                    </p>
+                  )}
+                </>
+              )}
             </li>
           );
         })}
       </ul>
-      {checkoutError && <p className="text-sm text-red-600">{checkoutError}</p>}
-      {downloadError && <p className="text-sm text-red-600">{downloadError}</p>}
+      {downloadError && (
+        <p role="alert" className="text-sm text-red-600">{downloadError}</p>
+      )}
     </section>
   );
 }
