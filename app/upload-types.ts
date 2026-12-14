@@ -18,8 +18,3 @@ export type CreateJobResponse = {
   message?: string;
   uploads?: JobUpload[];
 };
-
-export type FilePreview = {
-  file: File;
-  url: string;
-};

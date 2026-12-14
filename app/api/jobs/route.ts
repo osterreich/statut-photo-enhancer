@@ -11,7 +11,7 @@ import {
 } from "@/lib/job-repository";
 import { canDeleteJobPhotos, JOB_OWNER_TYPES, PHOTO_STATUSES } from "@/lib/job-types";
 import { logger } from "@/lib/logger";
-import { getOrderForJob } from "@/lib/order-repository";
+import { getFreePhoto, getOrderForJob } from "@/lib/order-repository";
 import { ORDER_STATUSES } from "@/lib/order-types";
 import { getRequestIdentity } from "@/lib/session";
 import { getUploadConfig } from "@/lib/upload-config";
@@ -46,16 +46,18 @@ class JobRequestError extends Error {}
 export async function GET(request: Request) {
   try {
     const owner = await getRequestIdentity();
-    const jobs = await listJobsForOwner(owner);
+    const freeBeta = isFreeBetaEnabled();
+    const [jobs, eligibility] = await Promise.all([
+      listJobsForOwner(owner),
+      freeBeta ? null : getFreePhoto(owner),
+    ]);
     const quota = getPhotoQuota(jobs, request.headers.get("X-Time-Zone"));
 
     const listedJobs = jobs.filter(({ deletedAt }) => !deletedAt).slice(0, MAX_LISTED_JOBS);
     const summaries = await Promise.all(
       listedJobs.map(async (job) => {
-        const [order, jobWithPhotos] = await Promise.all([
-          getOrderForJob(job.jobId),
-          getJob(job.jobId),
-        ]);
+        const order = await getOrderForJob(job.jobId);
+        const jobWithPhotos = await getJob(job.jobId);
         if (!jobWithPhotos || jobWithPhotos.job.deletedAt) return null;
 
         const records = jobWithPhotos.photos;
@@ -108,15 +110,14 @@ export async function GET(request: Request) {
           status = "draft";
         }
 
+        const checkout = order ? { status: order.status, total: order.amount / 100 } : null;
         return {
           completedPhotos,
+          checkout,
           createdAt: job.createdAt,
           failedPhotos,
-          freeBeta: isFreeBetaEnabled(),
           jobId: job.jobId,
           canDelete: order?.status !== ORDER_STATUSES.PENDING && canDeleteJobPhotos(records),
-          canDownload: order?.status === "paid",
-          orderStatus: order?.status ?? null,
           photos,
           status,
           totalPhotos,
@@ -127,6 +128,8 @@ export async function GET(request: Request) {
 
     return Response.json({
       jobs: summaries.filter((job) => job !== null),
+      freeBeta,
+      freeAvailable: eligibility?.available ?? false,
       quota,
       auth: {
         enabled: Boolean(cognito),

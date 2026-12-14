@@ -12,7 +12,7 @@ export async function DELETE(
 
   try {
     const owner = await getRequestIdentity();
-    const result = await getJobForOwner(jobId, owner, { includeDeleted: true });
+    const result = await getJobForOwner(jobId, owner, { includeDeleted: true, includeDiscarded: true });
     if (!result) {
       return Response.json({ message: "Job not found" }, { status: 404 });
     }

@@ -1,190 +1,124 @@
 import { randomUUID } from "node:crypto";
+import { after } from "next/server";
 
-import Stripe from "stripe";
-
-import { logger } from "@/lib/logger";
-import {
-  createOrder,
-  getOrderForJob,
-  markOrderPaid,
-  resetOrderForCheckout,
-  setCheckoutSession,
-} from "@/lib/order-repository";
 import { isFreeBetaEnabled } from "@/lib/feature-flags";
+import { deleteJobPhotos } from "@/lib/job-cleanup";
 import { getJobForOwner } from "@/lib/job-repository";
-import { areJobPhotosComplete } from "@/lib/job-types";
-import { ORDER_STATUSES } from "@/lib/order-types";
+import { canDeleteJobPhotos, PHOTO_STATUSES } from "@/lib/job-types";
+import { logger } from "@/lib/logger";
+import { createOrder, finishOrder, getFreePhoto, getOrderForJob, restartOrder, saveCheckoutSession } from "@/lib/order-repository";
+import { ORDER_STATUSES, PHOTO_PRICE_PLN, type OrderRecord } from "@/lib/order-types";
+import { getRequestIdentity } from "@/lib/session";
 import { getStripeClient } from "@/lib/stripe-client";
 import { getStripeConfig } from "@/lib/stripe-config";
-import { getRequestIdentity } from "@/lib/session";
+import { MAX_PHOTOS_PER_JOB } from "@/lib/upload-constants";
 
 const ORDER_RETENTION_SECONDS = 30 * 24 * 60 * 60;
+const READY = { orderStatus: ORDER_STATUSES.PAID };
 
-export async function POST(
-  _request: Request,
-  { params }: { params: Promise<{ jobId: string }> },
-) {
+function error(message: string, status = 409) {
+  return Response.json({ message }, { status });
+}
+
+async function stripeCheckout(order: OrderRecord) {
+  const stripe = getStripeClient();
+  if (order.stripeCheckoutSessionId) return stripe.checkout.sessions.retrieve(order.stripeCheckoutSessionId);
+
+  const { appUrl, priceId } = getStripeConfig();
+  const returnUrl = `${appUrl}/?job_id=${encodeURIComponent(order.jobId)}`;
+  const { quantity } = order;
+  const price = await stripe.prices.retrieve(priceId);
+  const product = typeof price.product === "string" ? price.product : price.product.id;
+  const session = await stripe.checkout.sessions.create({
+    allow_promotion_codes: true,
+    cancel_url: `${returnUrl}&payment=cancelled`,
+    client_reference_id: order.orderId,
+    line_items: [{
+      price_data: { product, currency: order.currency, unit_amount: order.amount / quantity },
+      quantity,
+    }],
+    metadata: { jobId: order.jobId, orderId: order.orderId },
+    mode: "payment",
+    success_url: `${returnUrl}&payment=success`,
+  }, { idempotencyKey: order.orderId });
+  if (session.status === "open" && session.url) await saveCheckoutSession(order, session.id);
+  return session;
+}
+
+async function openCheckout(order: OrderRecord) {
+  const session = await stripeCheckout(order);
+  if (session.status === "complete" && (session.payment_status === "paid" || session.payment_status === "no_payment_required")) {
+    await finishOrder(order, ORDER_STATUSES.PAID, session);
+    return Response.json(READY);
+  }
+  if (session.status === "expired") {
+    await finishOrder(order, ORDER_STATUSES.EXPIRED, session);
+    return error("Sesja płatności wygasła. Spróbuj ponownie.");
+  }
+  if (session.status === "open" && session.url) return Response.json({ checkoutUrl: session.url });
+  return error("Czekamy na potwierdzenie płatności.");
+}
+
+export async function POST(request: Request, { params }: { params: Promise<{ jobId: string }> }) {
   const { jobId } = await params;
   const owner = await getRequestIdentity();
+  const existing = await getOrderForJob(jobId);
   const result = await getJobForOwner(jobId, owner);
+  if (!result) return error("Nie znaleziono zadania.", 404);
 
-  if (!result) {
-    return Response.json({ message: "Job not found" }, { status: 404 });
+  const body: { photoIds?: unknown; total?: unknown } | null = await request.json().catch(() => null);
+  const { photoIds, total } = body ?? {};
+  if (photoIds !== undefined && (!Array.isArray(photoIds) || !photoIds.length || photoIds.length > MAX_PHOTOS_PER_JOB ||
+    photoIds.some((id) => typeof id !== "string") || new Set(photoIds).size !== photoIds.length)) {
+    return error("Wybierz prawidłowe zdjęcia.", 400);
   }
+  const selected = photoIds as string[] | undefined;
+  const { photos } = result;
+  const ready = photos.filter(({ status, resultKey }) => status === PHOTO_STATUSES.COMPLETED && resultKey);
+  if (!canDeleteJobPhotos(photos)) return error("Wybrane zdjęcia nie są gotowe do pobrania.");
 
-  if (!areJobPhotosComplete(result)) {
-    return Response.json(
-      { message: "The job is not ready for purchase" },
-      { status: 409 },
-    );
-  }
-
-  let order = await getOrderForJob(jobId);
-
-  if (order?.status === ORDER_STATUSES.PAID) {
-    return Response.json({ orderStatus: ORDER_STATUSES.PAID }, { status: 200 });
-  }
-
-  if (isFreeBetaEnabled()) {
-    if (!order) {
-      order = await createOrder({
-        amount: 0,
-        currency: "usd",
-        expiresAt: Math.floor(Date.now() / 1000) + ORDER_RETENTION_SECONDS,
-        jobId,
-        orderId: randomUUID(),
-        ownerId: owner.ownerId,
-        ownerType: owner.ownerType,
-      });
+  if (existing) {
+    const confirmed = ready.map(({ photoId }) => photoId);
+    if (selected && (selected.length !== confirmed.length || !selected.every((id) => confirmed.includes(id)))) {
+      return error("Wybór zdjęć został już potwierdzony.");
     }
-
-    await markOrderPaid({ jobId, orderId: order.orderId });
-
-    return Response.json({
-      freeBeta: true,
-      orderStatus: ORDER_STATUSES.PAID,
-    });
+    if (existing.status === ORDER_STATUSES.PAID) return Response.json(READY);
+    if (existing.status === ORDER_STATUSES.PENDING) return openCheckout(existing);
+    const attemptId = randomUUID();
+    if (!await restartOrder(existing, attemptId)) return error("Zamówienie zostało zaktualizowane. Spróbuj ponownie.");
+    return openCheckout({ ...existing, orderId: attemptId, status: ORDER_STATUSES.PENDING, stripeCheckoutSessionId: undefined });
   }
 
-  const stripe = getStripeClient();
-  const stripeConfig = getStripeConfig();
-  const logStripeCheckoutError = (error: unknown): never => {
-    const stripeError =
-      error instanceof Stripe.errors.StripeError ? error : undefined;
-    logger.error("STRIPE", "Stripe Checkout request failed", {
-      jobId,
-      orderId: order?.orderId,
-      errorName: error instanceof Error ? error.constructor.name : undefined,
-      stripeRequestId: stripeError?.requestId,
-      statusCode: stripeError?.statusCode,
-    });
-    throw error;
+  if (!selected?.every((id) => ready.some(({ photoId }) => photoId === id))) {
+    return error("Wybierz zdjęcia gotowe do pobrania.", 400);
+  }
+  const beta = isFreeBetaEnabled();
+  const eligibility = beta ? null : await getFreePhoto(owner);
+  const free = eligibility?.available ? eligibility : undefined;
+  const quantity = beta ? 0 : selected.length - Number(Boolean(free));
+  const amount = quantity * PHOTO_PRICE_PLN * 100;
+  if (total !== amount) return error("Cena uległa zmianie. Sprawdź podsumowanie przed potwierdzeniem.");
+
+  const now = new Date();
+  const timestamp = now.toISOString();
+  const order: OrderRecord = {
+    ...owner, jobId, orderId: randomUUID(), quantity,
+    amount, currency: "pln", status: amount ? ORDER_STATUSES.PENDING : ORDER_STATUSES.PAID,
+    createdAt: timestamp, updatedAt: timestamp, ...(!amount && { paidAt: timestamp }),
+    expiresAt: Math.floor(now.getTime() / 1000) + ORDER_RETENTION_SECONDS,
   };
-
-  if (order?.status === ORDER_STATUSES.PENDING && order.checkoutUrl) {
-    if (order.stripeCheckoutSessionId) {
-      const existingSession = await stripe.checkout.sessions
-        .retrieve(order.stripeCheckoutSessionId)
-        .catch(logStripeCheckoutError);
-
-      if (existingSession.status === "open") {
-        logger.info("STRIPE", "Stripe Checkout session reused", {
-          jobId,
-          orderId: order.orderId,
-          stripeSessionId: existingSession.id,
-        });
-        return Response.json({
-          checkoutUrl: order.checkoutUrl,
-          orderId: order.orderId,
-          orderStatus: order.status,
-        });
-      }
-
-      if (existingSession.status === "complete") {
-        return Response.json(
-          { message: "The payment is being confirmed" },
-          { status: 409 },
-        );
-      }
-    }
-
-    await resetOrderForCheckout(
-      jobId,
-      Math.floor(Date.now() / 1000) + ORDER_RETENTION_SECONDS,
-    );
-    order = await getOrderForJob(jobId);
-  } else if (
-    order?.status === ORDER_STATUSES.EXPIRED ||
-    order?.status === ORDER_STATUSES.FAILED
-  ) {
-    await resetOrderForCheckout(
-      jobId,
-      Math.floor(Date.now() / 1000) + ORDER_RETENTION_SECONDS,
-    );
-    order = await getOrderForJob(jobId);
+  const discarded = photos.filter(({ photoId }) => !selected.includes(photoId));
+  if (!await createOrder(order, discarded.map(({ photoId }) => photoId), free)) {
+    return error("Zadanie zostało zaktualizowane. Sprawdź zdjęcia i spróbuj ponownie.");
   }
-
-  if (!order) {
-    const price = await stripe.prices
-      .retrieve(stripeConfig.priceId)
-      .catch(logStripeCheckoutError);
-
-    if (
-      !price.active ||
-      price.type !== "one_time" ||
-      price.unit_amount === null
-    ) {
-      return Response.json(
-        { message: "The Stripe price is not configured for one-time payment" },
-        { status: 500 },
-      );
-    }
-
-    order = await createOrder({
-      amount: price.unit_amount,
-      currency: price.currency,
-      expiresAt: Math.floor(Date.now() / 1000) + ORDER_RETENTION_SECONDS,
-      jobId,
-      orderId: randomUUID(),
-      ownerId: owner.ownerId,
-      ownerType: owner.ownerType,
+  if (discarded.length) {
+    after(async () => {
+      try {
+        await deleteJobPhotos(jobId, discarded);
+      } catch (error) {
+        logger.error("JOB", "Discarded photo cleanup failed", { jobId, error });
+      }
     });
   }
-
-  const checkoutSession = await stripe.checkout.sessions
-    .create({
-      allow_promotion_codes: true,
-      cancel_url: `${stripeConfig.appUrl}/?payment=cancelled&job_id=${encodeURIComponent(jobId)}`,
-      client_reference_id: order.orderId,
-      line_items: [{ price: stripeConfig.priceId, quantity: 1 }],
-      metadata: {
-        jobId,
-        orderId: order.orderId,
-      },
-      mode: "payment",
-      success_url: `${stripeConfig.appUrl}/?payment=success&job_id=${encodeURIComponent(jobId)}`,
-    })
-    .catch(logStripeCheckoutError);
-  const checkout = {
-    jobId,
-    orderId: order.orderId,
-    stripeSessionId: checkoutSession.id,
-  };
-
-  if (!checkoutSession.url) {
-    logger.error("STRIPE", "Stripe Checkout session has no URL", checkout);
-    return Response.json(
-      { message: "Stripe did not return a checkout URL" },
-      { status: 502 },
-    );
-  }
-
-  await setCheckoutSession(jobId, checkoutSession.id, checkoutSession.url);
-  logger.info("STRIPE", "Stripe Checkout session created", checkout);
-
-  return Response.json({
-    checkoutUrl: checkoutSession.url,
-    orderId: order.orderId,
-    orderStatus: ORDER_STATUSES.PENDING,
-  });
+  return amount ? openCheckout(order) : Response.json(READY);
 }

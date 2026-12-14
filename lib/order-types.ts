@@ -1,5 +1,7 @@
 import type { JobOwnerType } from "@/lib/job-types";
 
+export const PHOTO_PRICE_PLN = 9;
+
 export const ORDER_STATUSES = {
   PENDING: "pending",
   PAID: "paid",
@@ -18,7 +20,7 @@ export type OrderRecord = {
   amount: number;
   currency: string;
   stripeCheckoutSessionId?: string;
-  checkoutUrl?: string;
+  quantity: number;
   stripePaymentIntentId?: string;
   customerEmail?: string;
   createdAt: string;

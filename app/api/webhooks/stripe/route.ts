@@ -1,53 +1,19 @@
 import Stripe from "stripe";
 
 import { logger } from "@/lib/logger";
-import {
-  markOrderExpired,
-  markOrderFailed,
-  markOrderPaid,
-} from "@/lib/order-repository";
+import { finishOrder, getOrderForJob } from "@/lib/order-repository";
+import { ORDER_STATUSES, type OrderStatus } from "@/lib/order-types";
 import { getStripeClient } from "@/lib/stripe-client";
 import { getStripeConfig } from "@/lib/stripe-config";
 
-function getOrderMetadata(session: Stripe.Checkout.Session): {
-  jobId: string;
-  orderId: string;
-} | null {
-  const jobId = session.metadata?.jobId;
-  const orderId = session.metadata?.orderId;
-
+async function updateOrder(session: Stripe.Checkout.Session, status: Exclude<OrderStatus, "pending">) {
+  const { jobId, orderId } = session.metadata ?? {};
   if (!jobId || !orderId) {
-    return null;
-  }
-
-  return { jobId, orderId };
-}
-
-function getPaymentIntentId(
-  paymentIntent: string | Stripe.PaymentIntent | null,
-): string | undefined {
-  return typeof paymentIntent === "string" ? paymentIntent : paymentIntent?.id;
-}
-
-async function handlePaidSession(
-  session: Stripe.Checkout.Session,
-  stripeEventId: string,
-): Promise<void> {
-  const metadata = getOrderMetadata(session);
-  const context = { stripeEventId, stripeSessionId: session.id };
-
-  if (!metadata) {
-    logger.error("STRIPE", "Stripe session has no order metadata", context);
+    logger.error("STRIPE", "Stripe session has no order metadata", { stripeSessionId: session.id });
     return;
   }
-
-  await markOrderPaid({
-    customerEmail: session.customer_details?.email ?? undefined,
-    jobId: metadata.jobId,
-    orderId: metadata.orderId,
-    stripePaymentIntentId: getPaymentIntentId(session.payment_intent),
-  });
-  logger.info("STRIPE", "Stripe payment confirmed", { ...context, ...metadata });
+  const order = await getOrderForJob(jobId);
+  if (order?.orderId === orderId) await finishOrder(order, status, session);
 }
 
 export async function POST(request: Request) {
@@ -80,42 +46,20 @@ export async function POST(request: Request) {
 
   try {
     switch (event.type) {
-      case "checkout.session.completed": {
-        const session = event.data.object as Stripe.Checkout.Session;
-
-        if (
-          session.payment_status === "paid" ||
-          session.payment_status === "no_payment_required"
-        ) {
-          await handlePaidSession(session, event.id);
+      case "checkout.session.completed":
+      case "checkout.session.async_payment_succeeded": {
+        const session = event.data.object;
+        if (session.payment_status === "paid" || session.payment_status === "no_payment_required") {
+          await updateOrder(session, ORDER_STATUSES.PAID);
         }
         break;
       }
-      case "checkout.session.async_payment_succeeded":
-        await handlePaidSession(event.data.object as Stripe.Checkout.Session, event.id);
+      case "checkout.session.async_payment_failed":
+        await updateOrder(event.data.object, ORDER_STATUSES.FAILED);
         break;
-      case "checkout.session.async_payment_failed": {
-        const metadata = getOrderMetadata(
-          event.data.object as Stripe.Checkout.Session,
-        );
-
-        if (metadata) {
-          await markOrderFailed(metadata.jobId, metadata.orderId);
-          logger.info("STRIPE", "Stripe payment failed", { ...webhook, ...metadata });
-        }
+      case "checkout.session.expired":
+        await updateOrder(event.data.object, ORDER_STATUSES.EXPIRED);
         break;
-      }
-      case "checkout.session.expired": {
-        const metadata = getOrderMetadata(
-          event.data.object as Stripe.Checkout.Session,
-        );
-
-        if (metadata) {
-          await markOrderExpired(metadata.jobId, metadata.orderId);
-          logger.info("STRIPE", "Stripe Checkout session expired", { ...webhook, ...metadata });
-        }
-        break;
-      }
       default:
         break;
     }

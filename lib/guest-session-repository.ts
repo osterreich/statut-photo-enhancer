@@ -3,8 +3,12 @@ import { GetCommand, paginateQuery, TransactWriteCommand } from "@aws-sdk/lib-dy
 import { getDynamoDbDocumentClient } from "@/lib/dynamodb-client";
 import { getDynamoDbConfig } from "@/lib/dynamodb-config";
 
-function guestSessionKey(sessionId: string) {
+export function guestSessionKey(sessionId: string) {
   return { PK: `SESSION#${sessionId}`, SK: "ACCOUNT" };
+}
+
+export function accountLinksKey(userId: string) {
+  return { PK: `ACCOUNT#${userId}`, SK: "LINKS" };
 }
 
 export async function claimGuestSession(sessionId: string, userId: string) {
@@ -24,6 +28,14 @@ export async function claimGuestSession(sessionId: string, userId: string) {
           Put: {
             TableName: tableName,
             Item: { PK: `ACCOUNT#${userId}`, SK: sessionId },
+          },
+        },
+        {
+          Update: {
+            TableName: tableName,
+            Key: accountLinksKey(userId),
+            UpdateExpression: "ADD revision :one",
+            ExpressionAttributeValues: { ":one": 1 },
           },
         },
       ],
@@ -55,7 +67,7 @@ export async function listClaimedGuestSessions(userId: string): Promise<string[]
 
   const sessionIds: string[] = [];
   for await (const { Items = [] } of pages) {
-    sessionIds.push(...Items.map((item) => item.SK as string));
+    sessionIds.push(...Items.filter(({ SK }) => SK !== "LINKS").map(({ SK }) => SK as string));
   }
   return sessionIds;
 }

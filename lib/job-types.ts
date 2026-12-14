@@ -19,6 +19,7 @@ export const PHOTO_STATUSES = {
   SAVING: "saving",
   COMPLETED: "completed",
   FAILED: "failed",
+  DISCARDED: "discarded",
 } as const;
 
 export type PhotoStatus =
@@ -68,7 +69,8 @@ export function canDeleteJobPhotos(photos: PhotoRecord[]): boolean {
   return (
     photos.length > 0 &&
     photos.every(
-      ({ status }) => status === PHOTO_STATUSES.COMPLETED || status === PHOTO_STATUSES.FAILED,
+      ({ status }) => status === PHOTO_STATUSES.COMPLETED ||
+        status === PHOTO_STATUSES.FAILED || status === PHOTO_STATUSES.DISCARDED,
     )
   );
 }

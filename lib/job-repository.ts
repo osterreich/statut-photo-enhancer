@@ -63,7 +63,7 @@ function jobKey(jobId: string) {
   };
 }
 
-function photoKey(jobId: string, photoId: string) {
+export function photoKey(jobId: string, photoId: string) {
   return {
     PK: `JOB#${jobId}`,
     SK: `PHOTO#${photoId}`,
@@ -329,7 +329,7 @@ export async function markPhotoCompleted(
   );
 }
 
-export async function getJob(jobId: string): Promise<JobWithPhotos | null> {
+export async function getJob(jobId: string, { includeDiscarded = false } = {}): Promise<JobWithPhotos | null> {
   const result = await getDynamoDbDocumentClient().send(
     new QueryCommand({
       ConsistentRead: true,
@@ -350,9 +350,8 @@ export async function getJob(jobId: string): Promise<JobWithPhotos | null> {
   }
 
   const photos = (result.Items ?? [])
-    .filter(
-      (item): item is PhotoItem => isPhotoItem(item) && item.SK !== "JOB",
-    )
+    .filter((item): item is PhotoItem => isPhotoItem(item) && item.SK !== "JOB" &&
+      (includeDiscarded || item.status !== PHOTO_STATUSES.DISCARDED))
     .map(toPhotoRecord);
 
   return {
@@ -364,9 +363,9 @@ export async function getJob(jobId: string): Promise<JobWithPhotos | null> {
 export async function getJobForOwner(
   jobId: string,
   owner: JobOwner,
-  { includeDeleted = false } = {},
+  { includeDeleted = false, includeDiscarded = false } = {},
 ): Promise<JobWithPhotos | null> {
-  const result = await getJob(jobId);
+  const result = await getJob(jobId, { includeDiscarded });
   if (!result || (result.job.deletedAt && !includeDeleted)) return null;
 
   const { ownerId, ownerType } = result.job;

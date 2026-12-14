@@ -103,11 +103,14 @@ DynamoDB.
 
 Orders use the existing DynamoDB table and do not require a new index:
 `PK=JOB#{jobId}, SK=ORDER`. Each job has at most one order. The order stores
-the Stripe Checkout Session ID, amount, currency, payment status, and customer
-email received from Stripe.
+the Stripe Checkout Session ID, amount, currency, number of paid photos, and payment status.
+Confirming a selection makes it final. The order and discarded-photo statuses are
+saved together, and discarded S3 objects are removed after the response. A failed
+cleanup leaves the discarded records available to job deletion. Returning from
+Stripe or retrying after expiration uses the same selection and amount.
 
-Create a one-time `$5` Price in Stripe Dashboard and put its ID into
-`STRIPE_PRICE_ID`. For local webhook testing, use the Stripe CLI:
+Set `STRIPE_PRICE_ID` to a Price for the existing photo product. Checkout uses
+that product at 9 PLN per paid photo for new orders. For local webhook testing, use the Stripe CLI:
 
 ```bash
 stripe listen --forward-to localhost:3000/api/webhooks/stripe

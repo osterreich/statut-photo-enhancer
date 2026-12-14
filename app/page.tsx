@@ -1,29 +1,19 @@
-import { PhotoJobs } from "@/app/job-list";
+import { Suspense } from "react";
+import Relvo from "@/app/relvo/ui/Relvo";
 import { getBuildInfo } from "@/lib/build-info";
 
-export default function Home() {
-  const buildInfo = getBuildInfo();
+async function RelvoPage({ searchParams }: Pick<PageProps<"/">, "searchParams">) {
+  const { job_id, payment, auth } = await searchParams;
+  const initialJobId = typeof job_id === "string" ? job_id : undefined;
+  return <Relvo
+    key={initialJobId ?? (auth === "failed" ? "auth-failed" : "home")}
+    buildLabel={getBuildInfo().label}
+    initialJobId={initialJobId}
+    payment={payment === "success" || payment === "cancelled" ? payment : undefined}
+    signInFailed={auth === "failed"}
+  />;
+}
 
-  return (
-    <main className="flex min-h-full flex-1 items-center justify-center bg-zinc-100 px-6 py-12">
-      <section className="w-full max-w-xl rounded-3xl bg-white p-8 shadow-xl shadow-zinc-200/60 sm:p-12">
-        <div className="mb-8">
-          <p className="mb-3 text-sm font-semibold uppercase tracking-[0.2em] text-zinc-500">
-            Photo enhancer
-          </p>
-          <h1 className="text-4xl font-semibold tracking-tight text-zinc-950">
-            Upload your image
-          </h1>
-          <p className="mt-4 text-base leading-7 text-zinc-600">
-            Select up to 10 images. We&apos;ll upload them, create a processing
-            job, and enhance them in the background.
-          </p>
-        </div>
-        <PhotoJobs />
-        <footer className="mt-8 text-center text-xs text-zinc-400">
-          {buildInfo.label}
-        </footer>
-      </section>
-    </main>
-  );
+export default function Home({ searchParams }: PageProps<"/">) {
+  return <Suspense><RelvoPage searchParams={searchParams}/></Suspense>;
 }
