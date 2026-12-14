@@ -3,6 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 
+import { JobPhotoGallery, type JobPhoto } from "@/app/job-photo-gallery";
 import { UploadForm } from "@/app/upload-form";
 
 type JobSummary = {
@@ -13,10 +14,7 @@ type JobSummary = {
   freeBeta: boolean;
   jobId: string;
   orderStatus: string | null;
-  photos: {
-    photoId: string;
-    previewUrl: string;
-  }[];
+  photos: JobPhoto[];
   status: string;
   totalPhotos: number;
   uploadedPhotos: number;
@@ -306,24 +304,7 @@ function JobList({
                 {new Date(job.createdAt).toLocaleString()}
               </p>
               {job.photos.length > 0 && (
-                <div className="mt-3 grid grid-cols-4 gap-2">
-                  {job.photos.map((photo) => (
-                    <a
-                      aria-label="Open photo preview"
-                      href={photo.previewUrl}
-                      key={photo.photoId}
-                      rel="noreferrer"
-                      target="_blank"
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        alt="Photo preview"
-                        className="aspect-square w-full rounded-lg object-cover transition hover:opacity-80"
-                        src={photo.previewUrl}
-                      />
-                    </a>
-                  ))}
-                </div>
+                <JobPhotoGallery photos={job.photos} />
               )}
               {job.status === "completed" && (
                 <>

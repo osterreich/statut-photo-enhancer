@@ -11,11 +11,12 @@ export async function GET(
   const owner = await getRequestIdentity();
   const result = await getJobForOwner(jobId, owner);
   const photo = result?.photos.find((item) => item.photoId === photoId);
+  const canViewOriginal =
+    photo?.status === PHOTO_STATUSES.DRAFT ||
+    (photo?.status === PHOTO_STATUSES.COMPLETED && Boolean(photo.previewKey));
   const original = new URL(request.url).searchParams.has("original");
   const key = original
-    ? photo?.status === PHOTO_STATUSES.DRAFT
-      ? photo.originalKey
-      : undefined
+    ? canViewOriginal && photo?.originalKey
     : photo?.previewKey;
 
   if (!key) {

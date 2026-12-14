@@ -62,15 +62,19 @@ export async function GET(request: Request) {
           .filter(
             (photo) => photo.previewKey || photo.status === PHOTO_STATUSES.DRAFT,
           )
-          .map((photo) => ({
-            photoId: photo.photoId,
+          .map((photo) => {
             // Keep this URL stable between polling requests. The route checks
             // ownership and creates the short-lived S3 URL only when the
             // browser actually requests the preview.
-            previewUrl:
-              `/api/jobs/${job.jobId}/photos/${photo.photoId}/preview` +
-              (photo.status === PHOTO_STATUSES.DRAFT ? "?original=1" : ""),
-          }));
+            const previewUrl = `/api/jobs/${job.jobId}/photos/${photo.photoId}/preview`;
+            const originalUrl = `${previewUrl}?original=1`;
+
+            return {
+              photoId: photo.photoId,
+              previewUrl: photo.status === PHOTO_STATUSES.DRAFT ? originalUrl : previewUrl,
+              originalUrl: photo.status === PHOTO_STATUSES.COMPLETED ? originalUrl : undefined,
+            };
+          });
         const completedPhotos = records.filter(
           (photo) => photo.status === PHOTO_STATUSES.COMPLETED,
         ).length;
