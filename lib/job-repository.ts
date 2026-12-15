@@ -23,8 +23,6 @@ import {
 import { getDynamoDbDocumentClient } from "@/lib/dynamodb-client";
 import { ORDER_STATUSES } from "@/lib/order-types";
 
-const DAILY_PHOTO_LIMIT = 10;
-
 type JobItem = JobRecord & {
   GSI1PK: string;
   GSI1SK: string;
@@ -205,27 +203,6 @@ export async function markPhotoDraft(jobId: string, photoId: string) {
   );
 }
 
-export function getPhotoQuota(jobs: JobRecord[], timeZone: string | null) {
-  let date: Intl.DateTimeFormat;
-  try {
-    date = new Intl.DateTimeFormat(undefined, { timeZone: timeZone || "UTC" });
-  } catch {
-    date = new Intl.DateTimeFormat(undefined, { timeZone: "UTC" });
-  }
-  const today = date.format(Date.now());
-  let used = 0;
-  for (const { startedAt, photoCount } of jobs) {
-    if (startedAt && date.format(Date.parse(startedAt)) === today) {
-      used += photoCount ?? 0;
-    }
-  }
-
-  return {
-    limit: DAILY_PHOTO_LIMIT,
-    remaining: Math.max(0, DAILY_PHOTO_LIMIT - used),
-  };
-}
-
 export async function startJob(jobId: string, photos: PhotoRecord[]) {
   const timestamp = now();
   const tableName = getTableName();
@@ -233,12 +210,11 @@ export async function startJob(jobId: string, photos: PhotoRecord[]) {
     Update: {
       ConditionExpression: "attribute_exists(PK)",
       ExpressionAttributeValues: {
-        ":count": photos.length,
         ":now": timestamp,
       },
       Key: jobKey(jobId),
       TableName: tableName,
-      UpdateExpression: "SET startedAt = :now, photoCount = :count, updatedAt = :now",
+      UpdateExpression: "SET updatedAt = :now",
     },
   };
   const updates = photos.map(({ photoId }) => ({

@@ -39,10 +39,7 @@ export default function History({ data, error, refresh }: {
 
   return <main className={s.results}>
     <div className={s.resultsTitle}>
-      <div>
-        <h1>Moje zdjęcia<em>.</em></h1>
-        {data && <p>Pozostało dziś {data.quota.remaining} z {data.quota.limit} zdjęć.</p>}
-      </div>
+      <h1>Moje zdjęcia<em>.</em></h1>
       <Link className={s.secondary} href="/"><Icon name="plus"/> Nowe zdjęcia</Link>
     </div>
     <button className={`${s.textButton} ${s.refresh}`} type="button" onClick={() => void refresh()}>Odśwież</button>

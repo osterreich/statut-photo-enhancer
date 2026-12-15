@@ -294,7 +294,6 @@ export default function Relvo({ history = false, initialJobId, payment, buildLab
               value={instructions} onChange={(event) => setInstructions(event.target.value)}/>
           </details>
           <p className={s.hint}>Oryginały pozostaną bez zmian. Wybierzesz zdjęcia po obejrzeniu podglądów.</p>
-          {data?.quota && <p className={s.hint}>Pozostało dziś {data.quota.remaining} z {data.quota.limit} zdjęć.</p>}
           <button className={s.action} disabled={!files.length} onClick={() => void processPhotos()}>Przygotuj zdjęcia <Icon name="right"/></button>
         </>}
         {visiblePanel === "wait" && (submitting ? <>

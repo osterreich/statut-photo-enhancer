@@ -16,7 +16,6 @@ export type Job = {
 
 export type JobsResponse = {
   auth: { enabled: boolean; signedIn: boolean };
-  quota: { remaining: number; limit: number };
   freeAvailable: boolean;
   jobs: Job[];
 };
@@ -24,8 +23,6 @@ export type JobsResponse = {
 export function isFinished(job: Job) {
   return job.status === "completed" || job.status === "partially_failed";
 }
-
-const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 async function json<T>(response: Response, fallback: string): Promise<T> {
   const body = await response.json().catch(() => null);
@@ -36,7 +33,6 @@ async function json<T>(response: Response, fallback: string): Promise<T> {
 export async function fetchJobs(): Promise<JobsResponse> {
   const response = await fetch("/api/jobs", {
     cache: "no-store",
-    headers: { "X-Time-Zone": timeZone() },
   });
   return json(response, "Nie udało się wczytać zdjęć.");
 }
@@ -71,12 +67,10 @@ export async function submitPhotos(
 
   const started = await fetch(`/api/jobs/${jobId}/start`, {
     method: "POST",
-    headers: { "X-Time-Zone": timeZone() },
   });
   if (!started.ok) {
     const body = await started.json().catch(() => null);
-    const message = started.status === 429 ? "Wykorzystano dzienny limit zdjęć." : "Nie udało się rozpocząć obróbki.";
-    throw new Error(started.status === 429 ? message : body?.message ?? message);
+    throw new Error(body?.message ?? "Nie udało się rozpocząć obróbki.");
   }
   return jobId;
 }

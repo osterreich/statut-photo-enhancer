@@ -5,7 +5,6 @@ import {
   createJob,
   createPhoto,
   getJob,
-  getPhotoQuota,
   listJobsForOwner,
 } from "@/lib/job-repository";
 import { canDeleteJobPhotos, JOB_OWNER_TYPES, PHOTO_STATUSES } from "@/lib/job-types";
@@ -42,14 +41,13 @@ const MAX_LISTED_JOBS = 20;
 
 class JobRequestError extends Error {}
 
-export async function GET(request: Request) {
+export async function GET() {
   try {
     const owner = await getRequestIdentity();
     const [jobs, eligibility] = await Promise.all([
       listJobsForOwner(owner),
       getFreePhoto(owner),
     ]);
-    const quota = getPhotoQuota(jobs, request.headers.get("X-Time-Zone"));
 
     const listedJobs = jobs.filter(({ deletedAt }) => !deletedAt).slice(0, MAX_LISTED_JOBS);
     const summaries = await Promise.all(
@@ -127,7 +125,6 @@ export async function GET(request: Request) {
     return Response.json({
       jobs: summaries.filter((job) => job !== null),
       freeAvailable: eligibility.available,
-      quota,
       auth: {
         enabled: Boolean(cognito),
         signedIn: owner.ownerType === JOB_OWNER_TYPES.USER,

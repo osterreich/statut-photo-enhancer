@@ -33,8 +33,6 @@ export type JobRecord = {
   removeConstructionDebris?: boolean;
   createdAt: string;
   deletedAt?: string;
-  startedAt?: string;
-  photoCount?: number;
   updatedAt: string;
   expiresAt: number;
 };

@@ -72,8 +72,8 @@ The download endpoint checks job access and returns short-lived signed S3 URLs.
 
 The app session lasts until the Cognito ID token expires. A guest session
 that is present when sign-in starts is linked to the account after a
-successful callback. Linked jobs and their daily usage follow the account
-across devices. Jobs retain their existing expiration dates.
+successful callback. Linked jobs follow the account across devices and retain
+their existing expiration dates.
 
 ## DynamoDB jobs table
 
