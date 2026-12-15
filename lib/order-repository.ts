@@ -1,165 +1,150 @@
-import { ConditionalCheckFailedException, TransactionCanceledException } from "@aws-sdk/client-dynamodb";
-import { GetCommand, TransactWriteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
-
+import { and, eq, gt, inArray, isNull, or } from "drizzle-orm";
 import type Stripe from "stripe";
 
-import { getDynamoDbConfig } from "@/lib/dynamodb-config";
-import { getDynamoDbDocumentClient } from "@/lib/dynamodb-client";
-import { accountLinksKey, guestSessionKey, listClaimedGuestSessions } from "@/lib/guest-session-repository";
-import { photoKey } from "@/lib/job-repository";
+import { databaseErrorCode, getDatabase, isUuid, ownerFromColumns } from "@/lib/db";
+import { accounts, guestSessions, jobs, orders, photos } from "@/lib/db-schema";
 import { JOB_OWNER_TYPES, PHOTO_STATUSES, type JobOwner } from "@/lib/job-types";
 import { ORDER_STATUSES, type OrderRecord, type OrderStatus } from "@/lib/order-types";
 
-function orderKey(jobId: string) {
-  return { PK: `JOB#${jobId}`, SK: "ORDER" };
-}
-
-function freePhotoKey({ ownerId, ownerType }: JobOwner) {
-  return { PK: `OWNER#${ownerType}#${ownerId}`, SK: "FREE_PHOTO" };
-}
-
 export async function getOrderForJob(jobId: string): Promise<OrderRecord | null> {
-  const { Item } = await getDynamoDbDocumentClient().send(new GetCommand({
-    TableName: getDynamoDbConfig().tableName,
-    Key: orderKey(jobId),
-    ConsistentRead: true,
-  }));
-  return Item?.entityType === "order" && typeof Item.quantity === "number" ? Item as OrderRecord : null;
+  if (!isUuid(jobId)) return null;
+  const [row] = await getDatabase().select().from(orders)
+    .where(and(eq(orders.jobId, jobId), gt(orders.expiresAt, new Date())));
+  if (!row) return null;
+
+  return {
+    ...ownerFromColumns(row.accountId, row.guestSessionId),
+    jobId: row.jobId,
+    orderId: row.checkoutAttemptId,
+    status: row.status,
+    amount: row.amount,
+    currency: row.currency,
+    quantity: row.quantity,
+    stripeCheckoutSessionId: row.stripeCheckoutSessionId ?? undefined,
+    stripePaymentIntentId: row.stripePaymentIntentId ?? undefined,
+    customerEmail: row.customerEmail ?? undefined,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+    paidAt: row.paidAt?.toISOString(),
+    expiresAt: Math.floor(row.expiresAt.getTime() / 1000),
+  };
 }
 
 export async function getFreePhoto(owner: JobOwner) {
-  const db = getDynamoDbDocumentClient();
-  const TableName = getDynamoDbConfig().tableName;
-  const signedIn = owner.ownerType === JOB_OWNER_TYPES.USER;
-  // Read the revision first so a concurrent sign-in invalidates the reservation.
-  const links = signedIn
-    ? await db.send(new GetCommand({ TableName, Key: accountLinksKey(owner.ownerId), ConsistentRead: true }))
-    : null;
-  const sessions = signedIn ? await listClaimedGuestSessions(owner.ownerId) : [];
-  const keys = [freePhotoKey(owner), ...sessions.map((ownerId) =>
-    freePhotoKey({ ownerId, ownerType: JOB_OWNER_TYPES.SESSION }))];
-  const claims = await Promise.all(keys.map((Key) =>
-    db.send(new GetCommand({ TableName, Key, ConsistentRead: true }))));
-  return { available: claims.every(({ Item }) => !Item), revision: links?.Item?.revision as number | undefined };
+  const db = getDatabase();
+  if (owner.ownerType === JOB_OWNER_TYPES.USER) {
+    const [account] = await db.select({ freePhotoUsed: accounts.freePhotoUsed })
+      .from(accounts).where(eq(accounts.id, owner.ownerId));
+    return { available: !account?.freePhotoUsed };
+  }
+
+  const [session] = await db.select({ freePhotoUsed: guestSessions.freePhotoUsed, accountId: guestSessions.accountId })
+    .from(guestSessions).where(eq(guestSessions.id, owner.ownerId));
+  return { available: !session?.freePhotoUsed && !session?.accountId };
 }
 
-export async function createOrder(order: OrderRecord, discardedIds: string[], freePhoto?: { revision?: number }) {
-  const TableName = getDynamoDbConfig().tableName;
-  const Key = orderKey(order.jobId);
-  const revision = freePhoto?.revision;
-  const identity = order.ownerType === JOB_OWNER_TYPES.USER
-    ? { Key: accountLinksKey(order.ownerId), ConditionExpression: revision === undefined ? "attribute_not_exists(revision)" : "revision = :revision",
-        ...(revision === undefined ? {} : { ExpressionAttributeValues: { ":revision": revision } }) }
-    : { Key: guestSessionKey(order.ownerId), ConditionExpression: "attribute_not_exists(PK)" };
-
+export async function createOrder(order: OrderRecord, discardedIds: string[], useFreePhoto: boolean) {
+  const signedIn = order.ownerType === JOB_OWNER_TYPES.USER;
   try {
-    await getDynamoDbDocumentClient().send(new TransactWriteCommand({
-      TransactItems: [
-        { ConditionCheck: {
-          TableName, Key: { ...Key, SK: "JOB" },
-          ConditionExpression: "attribute_exists(PK) AND attribute_not_exists(deletedAt)",
-        } },
-        { Put: {
-          TableName, Item: { ...order, ...Key, entityType: "order" },
-          ConditionExpression: "attribute_not_exists(PK)",
-        } },
-        ...discardedIds.map((photoId) => ({ Update: {
-          TableName, Key: photoKey(order.jobId, photoId),
-          UpdateExpression: "SET #status = :discarded",
-          ExpressionAttributeNames: { "#status": "status" },
-          ExpressionAttributeValues: { ":discarded": PHOTO_STATUSES.DISCARDED },
-        } })),
-        ...(freePhoto ? [
-          { ConditionCheck: { TableName, ...identity } },
-          { Put: {
-            TableName, ConditionExpression: "attribute_not_exists(PK)",
-            Item: freePhotoKey(order),
-          } },
-        ] : []),
-      ],
-    }));
-    return true;
+    return await getDatabase().transaction(async (tx) => {
+      // Deletion and checkout both adjudicate on the job row, even before an order exists.
+      const [job] = await tx.select({ id: jobs.id }).from(jobs)
+        .where(and(eq(jobs.id, order.jobId), isNull(jobs.deletedAt), gt(jobs.expiresAt, new Date())))
+        .for("update");
+      if (!job) return false;
+
+      if (useFreePhoto) {
+        const [claim] = signedIn
+          ? await tx.update(accounts).set({ freePhotoUsed: true })
+            .where(and(eq(accounts.id, order.ownerId), eq(accounts.freePhotoUsed, false)))
+            .returning({ id: accounts.id })
+          : await tx.update(guestSessions).set({ freePhotoUsed: true })
+            .where(and(eq(guestSessions.id, order.ownerId), isNull(guestSessions.accountId),
+              eq(guestSessions.freePhotoUsed, false)))
+            .returning({ id: guestSessions.id });
+        if (!claim) return false;
+      }
+
+      await tx.insert(orders).values({
+        jobId: order.jobId,
+        checkoutAttemptId: order.orderId,
+        accountId: signedIn ? order.ownerId : null,
+        guestSessionId: signedIn ? null : order.ownerId,
+        status: order.status,
+        amount: order.amount,
+        currency: order.currency,
+        quantity: order.quantity,
+        createdAt: new Date(order.createdAt),
+        updatedAt: new Date(order.updatedAt),
+        paidAt: order.paidAt ? new Date(order.paidAt) : null,
+        expiresAt: new Date(order.expiresAt * 1000),
+      });
+
+      if (discardedIds.length) {
+        await tx.update(photos).set({ status: PHOTO_STATUSES.DISCARDED })
+          .where(and(eq(photos.jobId, order.jobId), inArray(photos.id, discardedIds)));
+      }
+      return true;
+    });
   } catch (error) {
-    if (error instanceof TransactionCanceledException && error.CancellationReasons?.some(({ Code }) =>
-      Code === "ConditionalCheckFailed" || Code === "TransactionConflict")) return false;
+    const code = databaseErrorCode(error);
+    if (code === "23505" || code === "40001") return false;
     throw error;
   }
 }
 
 export async function restartOrder(order: OrderRecord, attemptId: string) {
-  const TableName = getDynamoDbConfig().tableName;
-  const Key = orderKey(order.jobId);
   try {
-    await getDynamoDbDocumentClient().send(new TransactWriteCommand({ TransactItems: [
-      { ConditionCheck: {
-        TableName, Key: { ...Key, SK: "JOB" },
-        ConditionExpression: "attribute_exists(PK) AND attribute_not_exists(deletedAt)",
-      } },
-      { Update: {
-        TableName, Key,
-        ConditionExpression: "orderId = :previousId AND #status IN (:failed, :expired)",
-        UpdateExpression: "SET orderId = :attemptId, #status = :pending, updatedAt = :now REMOVE stripeCheckoutSessionId",
-        ExpressionAttributeNames: { "#status": "status" },
-        ExpressionAttributeValues: {
-          ":previousId": order.orderId, ":attemptId": attemptId, ":now": new Date().toISOString(),
-          ":pending": ORDER_STATUSES.PENDING, ":failed": ORDER_STATUSES.FAILED, ":expired": ORDER_STATUSES.EXPIRED,
-        },
-      } },
-    ] }));
-    return true;
+    return await getDatabase().transaction(async (tx) => {
+      const now = new Date();
+      const [job] = await tx.select({ id: jobs.id }).from(jobs)
+        .where(and(eq(jobs.id, order.jobId), isNull(jobs.deletedAt), gt(jobs.expiresAt, now)))
+        .for("update");
+      if (!job) return false;
+
+      const [updated] = await tx.update(orders).set({
+        checkoutAttemptId: attemptId,
+        status: ORDER_STATUSES.PENDING,
+        updatedAt: now,
+        stripeCheckoutSessionId: null,
+      }).where(and(
+        eq(orders.jobId, order.jobId),
+        eq(orders.checkoutAttemptId, order.orderId),
+        inArray(orders.status, [ORDER_STATUSES.FAILED, ORDER_STATUSES.EXPIRED]),
+      )).returning({ jobId: orders.jobId });
+      return Boolean(updated);
+    });
   } catch (error) {
-    if (error instanceof TransactionCanceledException && error.CancellationReasons?.some(({ Code }) =>
-      Code === "ConditionalCheckFailed" || Code === "TransactionConflict")) return false;
+    if (databaseErrorCode(error) === "40001") return false;
     throw error;
   }
 }
 
 export async function saveCheckoutSession(order: OrderRecord, sessionId: string) {
-  try {
-    await getDynamoDbDocumentClient().send(new UpdateCommand({
-      TableName: getDynamoDbConfig().tableName,
-      Key: orderKey(order.jobId),
-      UpdateExpression: "SET stripeCheckoutSessionId = :sessionId",
-      ConditionExpression: "orderId = :orderId AND #status = :pending",
-      ExpressionAttributeNames: { "#status": "status" },
-      ExpressionAttributeValues: { ":orderId": order.orderId, ":sessionId": sessionId, ":pending": ORDER_STATUSES.PENDING },
-    }));
-  } catch (error) {
-    if (!(error instanceof ConditionalCheckFailedException)) throw error;
-  }
+  await getDatabase().update(orders).set({ stripeCheckoutSessionId: sessionId }).where(and(
+    eq(orders.jobId, order.jobId),
+    eq(orders.checkoutAttemptId, order.orderId),
+    eq(orders.status, ORDER_STATUSES.PENDING),
+  ));
 }
 
 export async function finishOrder(order: OrderRecord, status: Exclude<OrderStatus, "pending">, session: Stripe.Checkout.Session) {
   if (order.status !== ORDER_STATUSES.PENDING) return;
 
-  const TableName = getDynamoDbConfig().tableName;
-  const time = new Date().toISOString();
-  const values: Record<string, unknown> = {
-    ":orderId": order.orderId, ":pending": ORDER_STATUSES.PENDING, ":status": status, ":now": time, ":sessionId": session.id,
-  };
-  const assignments = ["#status = :status", "updatedAt = :now", "stripeCheckoutSessionId = :sessionId"];
+  const time = new Date();
   const paid = status === ORDER_STATUSES.PAID;
-  if (paid) {
-    assignments.push("paidAt = :now");
-    const intent = session.payment_intent;
-    if (intent) {
-      assignments.push("stripePaymentIntentId = :intent");
-      values[":intent"] = typeof intent === "string" ? intent : intent.id;
-    }
-    if (session.customer_details?.email) {
-      assignments.push("customerEmail = :email");
-      values[":email"] = session.customer_details.email;
-    }
-  }
-  try {
-    await getDynamoDbDocumentClient().send(new UpdateCommand({
-      TableName, Key: orderKey(order.jobId),
-      ConditionExpression: "orderId = :orderId AND #status = :pending AND (attribute_not_exists(stripeCheckoutSessionId) OR stripeCheckoutSessionId = :sessionId)",
-      UpdateExpression: `SET ${assignments.join(", ")}`,
-      ExpressionAttributeNames: { "#status": "status" },
-      ExpressionAttributeValues: values,
-    }));
-  } catch (error) {
-    if (!(error instanceof ConditionalCheckFailedException)) throw error;
-  }
+  const intent = paid ? session.payment_intent : null;
+  await getDatabase().update(orders).set({
+    status,
+    updatedAt: time,
+    stripeCheckoutSessionId: session.id,
+    paidAt: paid ? time : undefined,
+    stripePaymentIntentId: intent ? (typeof intent === "string" ? intent : intent.id) : undefined,
+    customerEmail: paid ? session.customer_details?.email ?? undefined : undefined,
+  }).where(and(
+    eq(orders.jobId, order.jobId),
+    eq(orders.checkoutAttemptId, order.orderId),
+    eq(orders.status, ORDER_STATUSES.PENDING),
+    or(isNull(orders.stripeCheckoutSessionId), eq(orders.stripeCheckoutSessionId, session.id)),
+  ));
 }

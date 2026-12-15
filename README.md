@@ -4,7 +4,7 @@ Next.js application for enhancing JPEG, PNG and WebP photos. Originals and resul
 
 ## Local development
 
-1. Copy `.env.example` to `.env.local` and set the S3 bucket, region, DynamoDB table name, and OpenAI settings.
+1. Use Node.js 22. Copy `.env.example` to `.env.local` and set the S3, Aurora DSQL and OpenAI settings.
 2. Make sure the AWS SDK can resolve credentials locally through the AWS CLI profile, IAM Identity Center, or environment variables.
 3. Start the app:
 
@@ -75,35 +75,24 @@ that is present when sign-in starts is linked to the account after a
 successful callback. Linked jobs follow the account across devices and retain
 their existing expiration dates.
 
-## DynamoDB jobs table
+## Aurora DSQL and Drizzle
 
-Jobs and photos are stored in a single-table DynamoDB design. Job records use
-`PK=JOB#{jobId}, SK=JOB`; photo records use the same partition key and
-`SK=PHOTO#{photoId}`. The app calculates progress from the photo records.
-The table definition is in
-`infrastructure/dynamodb-jobs-table.yaml`.
+`lib/db-schema.ts` defines the five tables. Start with an empty Aurora DSQL cluster and set `DSQL_HOST` to its endpoint hostname. The tables store the guest session hash. The raw session ID stays in the `HttpOnly` cookie `photo_session`.
 
-The `OwnerIndex` GSI uses `GSI1PK` and `GSI1SK` to list jobs for an account or
-guest session. The app stores two records per claimed session in the same
-table so that it can look up the claim and list an account's claimed sessions.
+Configure the two database logins using [Aurora DSQL's IAM roles](https://docs.aws.amazon.com/aurora-dsql/latest/userguide/using-database-and-iam-roles.html).
 
-Set `DYNAMODB_TABLE_NAME` to the deployed table name. `DYNAMODB_REGION` is
-optional and falls back to `S3_REGION`.
+- `DSQL_USER` is the application's database login. Map the Amplify SSR Compute IAM role to it, grant `dsql:DbConnect` on the cluster to the IAM role, and grant database usage on `public` and `SELECT`, `INSERT`, `UPDATE` and `DELETE` on the app tables. Configure matching default table privileges for `DSQL_MIGRATION_USER` so the app receives its grants when tables are created. Use the same database login for local application access.
+- `DSQL_MIGRATION_USER` is the build-time database login. It needs to create tables and indexes in `public` and create the `drizzle` schema for migration history. The IAM identity available to the build must be mapped to that login and authorized to connect. The SSR Compute role supplies credentials at runtime. Use build credentials scoped to the target cluster and separate endpoints for environments that deploy independently.
 
-The app runtime role needs `dynamodb:PutItem`, `dynamodb:GetItem`,
-`dynamodb:Query`, `dynamodb:UpdateItem`, `dynamodb:DeleteItem`, and
-`dynamodb:ConditionCheckItem` on the table. `dynamodb:Query` also covers
-the `OwnerIndex` index.
+Change `lib/db-schema.ts`, run `npm run db:generate`, then review and commit the new SQL and metadata in `migrations/`. If the generator adds a foreign key with `NOT VALID`, include a separate `ALTER TABLE ASYNC ... VALIDATE CONSTRAINT` statement. The AWS adapter executes each statement separately, records progress, and waits for asynchronous DDL. Keep applied files intact. [Drizzle migration behavior for Aurora DSQL](https://github.com/awslabs/aurora-dsql-orms/blob/main/node/drizzle/README.md#migrations)
 
-For anonymous users, jobs are associated with a hashed session identifier.
-The raw session identifier is stored only in an `HttpOnly` cookie named
-`photo_session`; it is never sent to the client application or stored in
-DynamoDB.
+`npm run deploy:local` builds the app, applies pending migrations to the configured DSQL cluster, and starts the app. Amplify builds first and runs `npm run db:migrate` before publishing. A migration failure fails the deployment. `npm run dev` uses a prepared database. You can apply pending migrations separately with `npm run db:migrate`.
+
+Schedule `npm run db:cleanup` in your maintenance runner with application-level DSQL access. It removes expired jobs and their photo rows after three days and expired orders after 30 days. The application filters expired records even between cleanup runs. S3 objects keep their existing lifecycle.
 
 ## Orders and Stripe Checkout
 
-Orders use the existing DynamoDB table and do not require a new index:
-`PK=JOB#{jobId}, SK=ORDER`. Each job has at most one order. The order stores
+Each job has at most one order, keyed by its job ID. The order stores
 the Stripe Checkout Session ID, amount, currency, number of paid photos, and payment status.
 Confirming a selection makes it final. The order and discarded-photo statuses are
 saved together, and discarded S3 objects are removed after the response. A failed

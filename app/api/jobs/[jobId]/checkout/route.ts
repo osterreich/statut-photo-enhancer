@@ -93,9 +93,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ job
   if (!selected?.every((id) => ready.some(({ photoId }) => photoId === id))) {
     return error("Wybierz zdjęcia gotowe do pobrania.", 400);
   }
-  const eligibility = await getFreePhoto(owner);
-  const free = eligibility.available ? eligibility : undefined;
-  const quantity = selected.length - Number(Boolean(free));
+  const { available: useFreePhoto } = await getFreePhoto(owner);
+  const quantity = selected.length - Number(useFreePhoto);
   const price = quantity > 0 ? await getPhotoPrice() : null;
   if (quantity > 0 && !price) return error("Cena jest chwilowo niedostępna. Spróbuj ponownie później.", 503);
   const amount = quantity * (price?.unitAmount ?? 0);
@@ -110,7 +109,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ job
     expiresAt: Math.floor(now.getTime() / 1000) + ORDER_RETENTION_SECONDS,
   };
   const discarded = photos.filter(({ photoId }) => !selected.includes(photoId));
-  if (!await createOrder(order, discarded.map(({ photoId }) => photoId), free)) {
+  if (!await createOrder(order, discarded.map(({ photoId }) => photoId), useFreePhoto)) {
     return error("Zadanie zostało zaktualizowane. Sprawdź zdjęcia i spróbuj ponownie.");
   }
   if (discarded.length) {

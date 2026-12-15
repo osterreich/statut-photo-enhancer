@@ -1,73 +1,28 @@
-import { GetCommand, paginateQuery, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
+import { eq, isNull, or } from "drizzle-orm";
 
-import { getDynamoDbDocumentClient } from "@/lib/dynamodb-client";
-import { getDynamoDbConfig } from "@/lib/dynamodb-config";
-
-export function guestSessionKey(sessionId: string) {
-  return { PK: `SESSION#${sessionId}`, SK: "ACCOUNT" };
-}
-
-export function accountLinksKey(userId: string) {
-  return { PK: `ACCOUNT#${userId}`, SK: "LINKS" };
-}
+import { getDatabase } from "@/lib/db";
+import { accounts, guestSessions } from "@/lib/db-schema";
 
 export async function claimGuestSession(sessionId: string, userId: string) {
-  const { tableName } = getDynamoDbConfig();
-  await getDynamoDbDocumentClient().send(
-    new TransactWriteCommand({
-      TransactItems: [
-        {
-          Put: {
-            TableName: tableName,
-            Item: { ...guestSessionKey(sessionId), userId },
-            ConditionExpression: "attribute_not_exists(PK) OR userId = :userId",
-            ExpressionAttributeValues: { ":userId": userId },
-          },
-        },
-        {
-          Put: {
-            TableName: tableName,
-            Item: { PK: `ACCOUNT#${userId}`, SK: sessionId },
-          },
-        },
-        {
-          Update: {
-            TableName: tableName,
-            Key: accountLinksKey(userId),
-            UpdateExpression: "ADD revision :one",
-            ExpressionAttributeValues: { ":one": 1 },
-          },
-        },
-      ],
-    }),
-  );
+  await getDatabase().transaction(async (tx) => {
+    await tx.insert(accounts).values({ id: userId }).onConflictDoNothing({ target: accounts.id });
+    const [session] = await tx.insert(guestSessions).values({ id: sessionId, accountId: userId })
+      .onConflictDoUpdate({
+        target: guestSessions.id,
+        set: { accountId: userId },
+        setWhere: or(isNull(guestSessions.accountId), eq(guestSessions.accountId, userId)),
+      })
+      .returning({ freePhotoUsed: guestSessions.freePhotoUsed });
+    if (!session) throw new Error("Guest session is already linked to another account");
+
+    if (session.freePhotoUsed) {
+      await tx.update(accounts).set({ freePhotoUsed: true }).where(eq(accounts.id, userId));
+    }
+  });
 }
 
 export async function getGuestSessionAccount(sessionId: string): Promise<string | undefined> {
-  const { Item } = await getDynamoDbDocumentClient().send(
-    new GetCommand({
-      TableName: getDynamoDbConfig().tableName,
-      Key: guestSessionKey(sessionId),
-      ConsistentRead: true,
-    }),
-  );
-  return Item?.userId;
-}
-
-export async function listClaimedGuestSessions(userId: string): Promise<string[]> {
-  const pages = paginateQuery(
-    { client: getDynamoDbDocumentClient() },
-    {
-      TableName: getDynamoDbConfig().tableName,
-      KeyConditionExpression: "PK = :accountKey",
-      ExpressionAttributeValues: { ":accountKey": `ACCOUNT#${userId}` },
-      ConsistentRead: true,
-    },
-  );
-
-  const sessionIds: string[] = [];
-  for await (const { Items = [] } of pages) {
-    sessionIds.push(...Items.filter(({ SK }) => SK !== "LINKS").map(({ SK }) => SK as string));
-  }
-  return sessionIds;
+  const [session] = await getDatabase().select({ accountId: guestSessions.accountId })
+    .from(guestSessions).where(eq(guestSessions.id, sessionId));
+  return session?.accountId ?? undefined;
 }

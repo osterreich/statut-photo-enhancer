@@ -7,7 +7,7 @@ const nextConfig: NextConfig = {
   },
   cacheComponents: true,
   partialPrefetching: true,
-  serverExternalPackages: ["openai", "@aws-sdk/client-dynamodb", "@aws-sdk/lib-dynamodb"],
+  serverExternalPackages: ["openai", "@aws/aurora-dsql-drizzle", "drizzle-orm"],
 };
 
 export default nextConfig;

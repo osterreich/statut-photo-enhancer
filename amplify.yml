@@ -8,7 +8,9 @@ frontend:
       commands:
         - 'test -n "$S3_REGION" || { echo "Missing Amplify env S3_REGION"; exit 1; }'
         - 'test -n "$S3_BUCKET_NAME" || { echo "Missing Amplify env S3_BUCKET_NAME"; exit 1; }'
-        - 'test -n "$DYNAMODB_TABLE_NAME" || { echo "Missing Amplify env DYNAMODB_TABLE_NAME"; exit 1; }'
+        - 'test -n "$DSQL_HOST" || { echo "Missing Amplify env DSQL_HOST"; exit 1; }'
+        - 'test -n "$DSQL_USER" || { echo "Missing Amplify env DSQL_USER"; exit 1; }'
+        - 'test -n "$DSQL_MIGRATION_USER" || { echo "Missing Amplify env DSQL_MIGRATION_USER"; exit 1; }'
         - 'test -n "$OPENAI_API_KEY" || { echo "Missing Amplify env OPENAI_API_KEY"; exit 1; }'
         - 'test -n "$OPENAI_WEBHOOK_SECRET" || { echo "Missing Amplify env OPENAI_WEBHOOK_SECRET"; exit 1; }'
         - 'test -n "$OPENAI_IMAGE_EDIT_PROMPT" || { echo "Missing Amplify env OPENAI_IMAGE_EDIT_PROMPT"; exit 1; }'
@@ -17,8 +19,9 @@ frontend:
         - 'test -n "$STRIPE_SECRET_KEY" || { echo "Missing Amplify env STRIPE_SECRET_KEY"; exit 1; }'
         - 'test -n "$STRIPE_PRICE_ID" || { echo "Missing Amplify env STRIPE_PRICE_ID"; exit 1; }'
         - 'test -n "$STRIPE_WEBHOOK_SECRET" || { echo "Missing Amplify env STRIPE_WEBHOOK_SECRET"; exit 1; }'
-        - env | grep -E '^(AWS_BRANCH|AWS_COMMIT_ID|AMPLIFY_PRODUCTION_BRANCH|S3_REGION|S3_BUCKET_NAME|DYNAMODB_TABLE_NAME|DYNAMODB_REGION|AI_PROCESSING_ENABLED|OPENAI_API_KEY|OPENAI_WEBHOOK_SECRET|IMAGE_EDIT_MODEL|IMAGE_EDIT_QUALITY|IMAGE_EDIT_COMPLEXITY|IMAGE_EDIT_MAX_EDGE|OPENAI_IMAGE_EDIT_PROMPT|OPENAI_CONSTRUCTION_DEBRIS_PROMPT|APP_URL|STRIPE_SECRET_KEY|STRIPE_PRICE_ID|STRIPE_WEBHOOK_SECRET|COGNITO_DOMAIN|COGNITO_USER_POOL_ID|COGNITO_APP_CLIENT_ID)=' >> .env.production
+        - env | grep -E '^(AWS_BRANCH|AWS_COMMIT_ID|AMPLIFY_PRODUCTION_BRANCH|S3_REGION|S3_BUCKET_NAME|DSQL_HOST|DSQL_USER|AI_PROCESSING_ENABLED|OPENAI_API_KEY|OPENAI_WEBHOOK_SECRET|IMAGE_EDIT_MODEL|IMAGE_EDIT_QUALITY|IMAGE_EDIT_COMPLEXITY|IMAGE_EDIT_MAX_EDGE|OPENAI_IMAGE_EDIT_PROMPT|OPENAI_CONSTRUCTION_DEBRIS_PROMPT|APP_URL|STRIPE_SECRET_KEY|STRIPE_PRICE_ID|STRIPE_WEBHOOK_SECRET|COGNITO_DOMAIN|COGNITO_USER_POOL_ID|COGNITO_APP_CLIENT_ID)=' >> .env.production
         - npm run build
+        - npm run db:migrate
   artifacts:
     baseDirectory: .next
     files:
