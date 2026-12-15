@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { after } from "next/server";
 
-import { isFreeBetaEnabled } from "@/lib/feature-flags";
 import { deleteJobPhotos } from "@/lib/job-cleanup";
 import { getJobForOwner } from "@/lib/job-repository";
 import { canDeleteJobPhotos, PHOTO_STATUSES } from "@/lib/job-types";
@@ -94,10 +93,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ job
   if (!selected?.every((id) => ready.some(({ photoId }) => photoId === id))) {
     return error("Wybierz zdjęcia gotowe do pobrania.", 400);
   }
-  const beta = isFreeBetaEnabled();
-  const eligibility = beta ? null : await getFreePhoto(owner);
-  const free = eligibility?.available ? eligibility : undefined;
-  const quantity = beta ? 0 : selected.length - Number(Boolean(free));
+  const eligibility = await getFreePhoto(owner);
+  const free = eligibility.available ? eligibility : undefined;
+  const quantity = selected.length - Number(Boolean(free));
   const price = quantity > 0 ? await getPhotoPrice() : null;
   if (quantity > 0 && !price) return error("Cena jest chwilowo niedostępna. Spróbuj ponownie później.", 503);
   const amount = quantity * (price?.unitAmount ?? 0);

@@ -18,7 +18,6 @@ export type JobsResponse = {
   auth: { enabled: boolean; signedIn: boolean };
   quota: { remaining: number; limit: number };
   freeAvailable: boolean;
-  freeBeta: boolean;
   jobs: Job[];
 };
 

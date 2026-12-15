@@ -83,7 +83,6 @@ export default function Relvo({ history = false, initialJobId, payment, buildLab
     id: job.jobId,
     photos: job.photos.flatMap(({ photoId, originalUrl, previewUrl }, index) => originalUrl
       ? [{ id: photoId, before: originalUrl, after: previewUrl, name: `Zdjęcie ${index + 1}` }] : []),
-    freeBeta: data?.freeBeta,
     freeAvailable: data?.freeAvailable ?? false,
     checkout: job.checkout,
   } : null);
@@ -184,7 +183,7 @@ export default function Relvo({ history = false, initialJobId, payment, buildLab
         : <button onClick={() => setPanel("login")}>{titles.login}</button>}
     </div>
   </>;
-  const canOfferFree = data?.freeBeta || (data?.freeAvailable ?? true);
+  const canOfferFree = data?.freeAvailable ?? true;
   const price = unitAmount === null ? null : formatPrice(unitAmount);
   const openHistory = <Link className={s.secondary} href="/moje-zdjecia">Moje zdjęcia <Icon name="right"/></Link>;
 

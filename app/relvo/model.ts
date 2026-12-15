@@ -18,13 +18,12 @@ export type Batch = {
   id: string;
   photos: Photo[];
   freeAvailable: boolean;
-  freeBeta?: boolean;
   checkout?: Checkout | null;
 };
 
 export function calculate(ids: string[], batch: Batch, unitAmount: number | null) {
-  const freeId = batch.freeAvailable && !batch.freeBeta ? ids[0] ?? null : null;
-  const charged = batch.freeBeta ? 0 : ids.length - Number(Boolean(freeId));
+  const freeId = batch.freeAvailable ? ids[0] ?? null : null;
+  const charged = ids.length - Number(Boolean(freeId));
   return { freeId, charged, total: charged === 0 ? 0 : unitAmount === null ? null : charged * unitAmount };
 }
 

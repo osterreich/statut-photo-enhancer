@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 
 import { cognito } from "@/lib/cognito";
-import { isFreeBetaEnabled } from "@/lib/feature-flags";
 import {
   createJob,
   createPhoto,
@@ -46,10 +45,9 @@ class JobRequestError extends Error {}
 export async function GET(request: Request) {
   try {
     const owner = await getRequestIdentity();
-    const freeBeta = isFreeBetaEnabled();
     const [jobs, eligibility] = await Promise.all([
       listJobsForOwner(owner),
-      freeBeta ? null : getFreePhoto(owner),
+      getFreePhoto(owner),
     ]);
     const quota = getPhotoQuota(jobs, request.headers.get("X-Time-Zone"));
 
@@ -128,8 +126,7 @@ export async function GET(request: Request) {
 
     return Response.json({
       jobs: summaries.filter((job) => job !== null),
-      freeBeta,
-      freeAvailable: eligibility?.available ?? false,
+      freeAvailable: eligibility.available,
       quota,
       auth: {
         enabled: Boolean(cognito),

@@ -113,7 +113,7 @@ export default function Gallery({ batch, reset, refresh, payment, unitAmount }: 
                 <button className={s.photoBtn} onClick={() => setFocusedId(photo.id)} aria-label={"Porównaj " + photo.name}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={photo.after} alt={photo.name}/>
-                  {!checkout && !batch.freeBeta && label && <span className={s.price}>{label}</span>}
+                  {!checkout && label && <span className={s.price}>{label}</span>}
                   <span className={s.expand}><Icon name="expand"/></span>
                 </button>
                 {!checkout && <button className={s.tick} role="checkbox" aria-checked={checked}
@@ -127,7 +127,7 @@ export default function Gallery({ batch, reset, refresh, payment, unitAmount }: 
         <div className={s.summary}>
           <div aria-live="polite">
             <h2>{paid ? photoCount(ids.length) + " do pobrania" : ids.length ? "Wybrano " + photoCount(ids.length) : batch.freeAvailable ? "Wybierz jedno zdjęcie gratis" : "Wybierz zdjęcia"}</h2>
-            {!checkout && !batch.freeBeta && total !== null && <p>{!ids.length ? "Płacisz tylko za wybrane zdjęcia." :
+            {!checkout && total !== null && <p>{!ids.length ? "Płacisz tylko za wybrane zdjęcia." :
               (freeId ? "1 gratis" : "") + (freeId && charged ? " + " : "") + (charged ? charged + " × " + price : "")}</p>}
           </div>
           {!paid && <strong>{total === null ? formattedTotal : `Razem ${formattedTotal}`}</strong>}

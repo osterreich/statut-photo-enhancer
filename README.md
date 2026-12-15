@@ -32,8 +32,10 @@ The upload form also has a “Remove construction debris” option. When selecte
 the server appends `OPENAI_CONSTRUCTION_DEBRIS_PROMPT` to the existing prompt.
 
 When a job is completed, the gallery shows the cost of the selected photos.
-The first order includes one free photo. For a paid order, confirming the
-selection opens a Stripe-hosted Checkout Session.
+The first order includes one free photo per account or guest session. A free
+photo used in a guest session counts toward the account when the session is
+linked at sign-in. For a paid order, confirming the selection opens a
+Stripe-hosted Checkout Session.
 
 The Stripe webhook endpoint is `POST /api/webhooks/stripe`. Configure it to
 listen for `checkout.session.completed`,
