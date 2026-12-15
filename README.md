@@ -31,10 +31,9 @@ and stores a quality-90 JPEG and watermarked preview in S3 before returning `204
 The upload form also has a “Remove construction debris” option. When selected,
 the server appends `OPENAI_CONSTRUCTION_DEBRIS_PROMPT` to the existing prompt.
 
-When a job is completed, the jobs list shows a `Download for $5` button. The
-button creates a Stripe-hosted Checkout Session; the application does not
-render or handle card details itself. The server keeps the Stripe Price ID and
-amount, so the browser cannot change the price.
+When a job is completed, the gallery shows the cost of the selected photos.
+The first order includes one free photo. For a paid order, confirming the
+selection opens a Stripe-hosted Checkout Session.
 
 The Stripe webhook endpoint is `POST /api/webhooks/stripe`. Configure it to
 listen for `checkout.session.completed`,
@@ -109,8 +108,9 @@ saved together, and discarded S3 objects are removed after the response. A faile
 cleanup leaves the discarded records available to job deletion. Returning from
 Stripe or retrying after expiration uses the same selection and amount.
 
-Set `STRIPE_PRICE_ID` to a Price for the existing photo product. Checkout uses
-that product at 9 PLN per paid photo for new orders. For local webhook testing, use the Stripe CLI:
+Set `STRIPE_PRICE_ID` to an active, one-time PLN Price for the photo product.
+The app displays its amount and charges it for each paid photo in new orders.
+For local webhook testing, use the Stripe CLI:
 
 ```bash
 stripe listen --forward-to localhost:3000/api/webhooks/stripe

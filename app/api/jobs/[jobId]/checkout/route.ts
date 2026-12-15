@@ -7,9 +7,9 @@ import { getJobForOwner } from "@/lib/job-repository";
 import { canDeleteJobPhotos, PHOTO_STATUSES } from "@/lib/job-types";
 import { logger } from "@/lib/logger";
 import { createOrder, finishOrder, getFreePhoto, getOrderForJob, restartOrder, saveCheckoutSession } from "@/lib/order-repository";
-import { ORDER_STATUSES, PHOTO_PRICE_PLN, type OrderRecord } from "@/lib/order-types";
+import { ORDER_STATUSES, type OrderRecord } from "@/lib/order-types";
 import { getRequestIdentity } from "@/lib/session";
-import { getStripeClient } from "@/lib/stripe-client";
+import { getPhotoPrice, getStripeClient } from "@/lib/stripe-client";
 import { getStripeConfig } from "@/lib/stripe-config";
 import { MAX_PHOTOS_PER_JOB } from "@/lib/upload-constants";
 
@@ -20,21 +20,23 @@ function error(message: string, status = 409) {
   return Response.json({ message }, { status });
 }
 
-async function stripeCheckout(order: OrderRecord) {
+async function stripeCheckout(order: OrderRecord, productId?: string) {
   const stripe = getStripeClient();
   if (order.stripeCheckoutSessionId) return stripe.checkout.sessions.retrieve(order.stripeCheckoutSessionId);
 
   const { appUrl, priceId } = getStripeConfig();
   const returnUrl = `${appUrl}/?job_id=${encodeURIComponent(order.jobId)}`;
   const { quantity } = order;
-  const price = await stripe.prices.retrieve(priceId);
-  const product = typeof price.product === "string" ? price.product : price.product.id;
+  if (!productId) {
+    const { product } = await stripe.prices.retrieve(priceId);
+    productId = typeof product === "string" ? product : product.id;
+  }
   const session = await stripe.checkout.sessions.create({
     allow_promotion_codes: true,
     cancel_url: `${returnUrl}&payment=cancelled`,
     client_reference_id: order.orderId,
     line_items: [{
-      price_data: { product, currency: order.currency, unit_amount: order.amount / quantity },
+      price_data: { product: productId, currency: order.currency, unit_amount: order.amount / quantity },
       quantity,
     }],
     metadata: { jobId: order.jobId, orderId: order.orderId },
@@ -45,8 +47,8 @@ async function stripeCheckout(order: OrderRecord) {
   return session;
 }
 
-async function openCheckout(order: OrderRecord) {
-  const session = await stripeCheckout(order);
+async function openCheckout(order: OrderRecord, productId?: string) {
+  const session = await stripeCheckout(order, productId);
   if (session.status === "complete" && (session.payment_status === "paid" || session.payment_status === "no_payment_required")) {
     await finishOrder(order, ORDER_STATUSES.PAID, session);
     return Response.json(READY);
@@ -96,8 +98,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ job
   const eligibility = beta ? null : await getFreePhoto(owner);
   const free = eligibility?.available ? eligibility : undefined;
   const quantity = beta ? 0 : selected.length - Number(Boolean(free));
-  const amount = quantity * PHOTO_PRICE_PLN * 100;
-  if (total !== amount) return error("Cena uległa zmianie. Sprawdź podsumowanie przed potwierdzeniem.");
+  const price = quantity > 0 ? await getPhotoPrice() : null;
+  if (quantity > 0 && !price) return error("Cena jest chwilowo niedostępna. Spróbuj ponownie później.", 503);
+  const amount = quantity * (price?.unitAmount ?? 0);
+  if (total !== amount) return error("Cena uległa zmianie. Odśwież stronę i sprawdź podsumowanie.");
 
   const now = new Date();
   const timestamp = now.toISOString();
@@ -120,5 +124,5 @@ export async function POST(request: Request, { params }: { params: Promise<{ job
       }
     });
   }
-  return amount ? openCheckout(order) : Response.json(READY);
+  return amount ? openCheckout(order, price?.productId) : Response.json(READY);
 }

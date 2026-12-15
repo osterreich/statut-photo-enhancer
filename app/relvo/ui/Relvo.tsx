@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
-import { PHOTO_PRICE_PLN } from "@/lib/order-types";
 import { ALLOWED_IMAGE_TYPES, MAX_UPLOAD_SIZE_BYTES, MAX_UPLOAD_SIZE_MB } from "@/lib/upload-constants";
 import Comparison from "./Comparison";
 import Gallery from "./Gallery";
@@ -12,7 +11,7 @@ import { Icon } from "./Icon";
 import Modal from "./Modal";
 import { exampleGallery } from "../example-gallery";
 import { fetchJobs, isFinished, submitPhotos, type JobsResponse } from "../jobs";
-import { MAX_FILES, photoCount, type Batch } from "../model";
+import { formatPrice, MAX_FILES, photoCount, type Batch } from "../model";
 import s from "./Relvo.module.css";
 
 const titles = {
@@ -24,12 +23,13 @@ const titles = {
 type Panel = keyof typeof titles;
 type Entry = { file: File; url: string };
 
-export default function Relvo({ history = false, initialJobId, payment, buildLabel, signInFailed }: {
+export default function Relvo({ history = false, initialJobId, payment, buildLabel, signInFailed, unitAmount }: {
   history?: boolean;
   initialJobId?: string;
   payment?: "success" | "cancelled";
   buildLabel: string;
   signInFailed?: boolean;
+  unitAmount: number | null;
 }) {
   const router = useRouter();
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -185,6 +185,7 @@ export default function Relvo({ history = false, initialJobId, payment, buildLab
     </div>
   </>;
   const canOfferFree = data?.freeBeta || (data?.freeAvailable ?? true);
+  const price = unitAmount === null ? null : formatPrice(unitAmount);
   const openHistory = <Link className={s.secondary} href="/moje-zdjecia">Moje zdjęcia <Icon name="right"/></Link>;
 
   return (
@@ -206,7 +207,7 @@ export default function Relvo({ history = false, initialJobId, payment, buildLab
         <button className={s.menu} aria-label="Menu" onClick={() => setPanel("menu")}><Icon name="menu"/></button>
       </header>
       {batch && batch.photos.length > 0 ? <Gallery key={batch.id} batch={batch} reset={reset}
-        refresh={refresh} payment={jobId === initialJobId ? payment : undefined}/> : history ?
+        refresh={refresh} unitAmount={unitAmount} payment={jobId === initialJobId ? payment : undefined}/> : history ?
         <History data={data} error={jobsError} refresh={refresh}/> : hero ?
         <main className={s.hero}>
           <Comparison hero before="/relvo/before.jpg" after="/relvo/after.jpg"/>
@@ -223,7 +224,9 @@ export default function Relvo({ history = false, initialJobId, payment, buildLab
             <Icon name="photos"/>
             <div className={s.offer}>
               <h2>{canOfferFree ? "Pierwsze zdjęcie gratis" : "Wybierz najlepsze kadry"}</h2>
-              <p>{canOfferFree ? "Bez rejestracji. " : ""}{PHOTO_PRICE_PLN} zł za każde {canOfferFree && "kolejne "}wybrane zdjęcie.</p>
+              <p>{canOfferFree ? "Bez rejestracji. " : ""}{price
+                ? <>{price} za każde {canOfferFree && "kolejne "}wybrane zdjęcie.</>
+                : "Cena jest chwilowo niedostępna."}</p>
             </div>
             <button className={s.action} onClick={() => files.length ? setPanel("upload") : input.current?.click()}>
               <Icon name="plus"/>{files.length ? "Wybrano " + photoCount(files.length) : "Wybierz zdjęcia"}
@@ -257,8 +260,9 @@ export default function Relvo({ history = false, initialJobId, payment, buildLab
         </>}
         {panel === "pricing" && <>
           <h3>Pierwsze zdjęcie gratis</h3>
-          <p>Przy pierwszym zamówieniu sam wybierasz bezpłatne zdjęcie. Każde kolejne kosztuje {PHOTO_PRICE_PLN} zł. Bez abonamentu.</p>
-          <p>Przykład dla nowego użytkownika<br/>3 wybrane zdjęcia = 1 gratis + 2 × {PHOTO_PRICE_PLN} zł = {2 * PHOTO_PRICE_PLN} zł.</p>
+          <p>Przy pierwszym zamówieniu sam wybierasz bezpłatne zdjęcie. {price && <>Każde kolejne kosztuje {price}. </>}Bez abonamentu.</p>
+          {unitAmount === null ? <p>Cena jest chwilowo niedostępna.</p>
+            : <p>Przykład dla nowego użytkownika<br/>3 wybrane zdjęcia = 1 gratis + 2 × {price} = {formatPrice(2 * unitAmount)}.</p>}
           <button className={s.action} onClick={() => setPanel(null)}>Rozumiem</button>
         </>}
         {panel === "trueview" && <>

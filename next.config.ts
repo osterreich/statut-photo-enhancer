@@ -7,7 +7,7 @@ const nextConfig: NextConfig = {
   },
   cacheComponents: true,
   partialPrefetching: true,
-  serverExternalPackages: ["openai"],
+  serverExternalPackages: ["openai", "@aws-sdk/client-dynamodb", "@aws-sdk/lib-dynamodb"],
 };
 
 export default nextConfig;
