@@ -10,7 +10,6 @@ frontend:
         - 'test -n "$S3_BUCKET_NAME" || { echo "Missing Amplify env S3_BUCKET_NAME"; exit 1; }'
         - 'test -n "$DSQL_HOST" || { echo "Missing Amplify env DSQL_HOST"; exit 1; }'
         - 'test -n "$DSQL_USER" || { echo "Missing Amplify env DSQL_USER"; exit 1; }'
-        - 'test -n "$DSQL_MIGRATION_USER" || { echo "Missing Amplify env DSQL_MIGRATION_USER"; exit 1; }'
         - 'test -n "$OPENAI_API_KEY" || { echo "Missing Amplify env OPENAI_API_KEY"; exit 1; }'
         - 'test -n "$OPENAI_WEBHOOK_SECRET" || { echo "Missing Amplify env OPENAI_WEBHOOK_SECRET"; exit 1; }'
         - 'test -n "$OPENAI_IMAGE_EDIT_PROMPT" || { echo "Missing Amplify env OPENAI_IMAGE_EDIT_PROMPT"; exit 1; }'

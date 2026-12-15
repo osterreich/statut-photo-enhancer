@@ -3,9 +3,7 @@ import { migrate } from "@aws/aurora-dsql-drizzle";
 import { createDatabase } from "../lib/db";
 
 async function main() {
-  const user = process.env.DSQL_MIGRATION_USER?.trim();
-  if (!user) throw new Error("Missing required environment variable: DSQL_MIGRATION_USER");
-  const db = createDatabase(user);
+  const db = createDatabase("admin");
   try {
     const result = await migrate(db, { migrationsFolder: "./migrations" });
     if (!result.success) {
