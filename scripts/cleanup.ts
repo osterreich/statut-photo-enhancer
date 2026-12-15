@@ -1,7 +1,7 @@
 import { inArray, lte } from "drizzle-orm";
 
-import { getDatabase } from "../lib/db";
-import { jobs, orders } from "../lib/db-schema";
+import { getDatabase } from "../src/server/db/client";
+import { jobs, orders } from "../src/server/db/schema";
 
 async function main() {
   const db = getDatabase();

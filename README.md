@@ -14,6 +14,41 @@ npm run dev
 
 Open http://localhost:3000.
 
+## Source layout
+
+```text
+src/
+  app/                      Next.js pages, root layout, favicon, and API routes
+  client/
+    components/             React components and their CSS module
+    globals.css             Global styles imported by the root layout
+    services/               Browser API calls and downloads
+    helpers/               Gallery logic and demo data
+    types/                 Browser-side types
+  server/
+    pages/                  Server rendering and data loading for UI routes
+    controllers/            HTTP handlers for auth, jobs, and webhooks
+    services/               Photo processing, storage, payments, and sessions
+    repositories/           Database queries for jobs, orders, and guest sessions
+    db/                     Drizzle client and schema
+    config/                 Server settings and feature flags
+    helpers/                Server-side utilities
+  shared/
+    constants/              Upload limits and job, photo, and order statuses
+    types/                 Domain types
+```
+
+`src/app/` contains the files Next.js uses to register routes and metadata.
+Each `page.tsx` exports its server page from `src/server/pages/`. Server pages
+load data and render the UI from `src/client/components/`. Each `route.ts`
+exports the HTTP methods from its controller. Browser requests live
+in `src/client/services/`, and reusable server operations live in
+`src/server/services/`. The `@/` import alias points to `src/`. Static assets,
+migration files, and maintenance scripts live in `public/`, `migrations/`, and
+`scripts/` at the project root.
+
+## Application flow
+
 `POST /api/jobs` issues short-lived presigned S3 upload policies. The browser
 uploads directly to S3 and confirms each upload with Next.js, which marks
 the photo as `draft`. **Upload and enhance** starts processing automatically
@@ -77,12 +112,12 @@ their existing expiration dates.
 
 ## Aurora DSQL and Drizzle
 
-`lib/db-schema.ts` defines the five tables. Start with an empty Aurora DSQL cluster and set `DSQL_HOST` to its endpoint hostname. The tables store the guest session hash. The raw session ID stays in the `HttpOnly` cookie `photo_session`.
+`src/server/db/schema.ts` defines the five tables. Start with an empty Aurora DSQL cluster and set `DSQL_HOST` to its endpoint hostname. The tables store the guest session hash. The raw session ID stays in the `HttpOnly` cookie `photo_session`.
 
 - Set `DSQL_USER` to the application's database login, such as `photo_enhancer_app`. Map the Amplify SSR Compute IAM role and the local application IAM identity to that login and grant them `dsql:DbConnect` on the cluster. Grant the database login `USAGE` on `public` and `SELECT`, `INSERT`, `UPDATE`, and `DELETE` on the app tables. Set the same default table privileges for objects that `admin` creates in `public`. [Aurora DSQL database roles and IAM authentication](https://docs.aws.amazon.com/aurora-dsql/latest/userguide/using-database-and-iam-roles.html)
 - The migration script uses Aurora DSQL's built-in `admin` role to create the `drizzle` schema and manage objects in `public`. Grant `dsql:DbConnectAdmin` on the target cluster to the IAM identities that run migrations in Amplify builds and local deploys. Use separate endpoints for environments that deploy independently. [Aurora DSQL schema permissions](https://docs.aws.amazon.com/aurora-dsql/latest/userguide/considerations.html)
 
-Change `lib/db-schema.ts`, run `npm run db:generate`, then review and commit the new SQL and metadata in `migrations/`. If the generator adds a foreign key with `NOT VALID`, include a separate `ALTER TABLE ASYNC ... VALIDATE CONSTRAINT` statement. The AWS adapter executes each statement separately, records progress, and waits for asynchronous DDL. Keep applied files intact. [Drizzle migration behavior for Aurora DSQL](https://github.com/awslabs/aurora-dsql-orms/blob/main/node/drizzle/README.md#migrations)
+Change `src/server/db/schema.ts`, run `npm run db:generate`, then review and commit the new SQL and metadata in `migrations/`. If the generator adds a foreign key with `NOT VALID`, include a separate `ALTER TABLE ASYNC ... VALIDATE CONSTRAINT` statement. The AWS adapter executes each statement separately, records progress, and waits for asynchronous DDL. Keep applied files intact. [Drizzle migration behavior for Aurora DSQL](https://github.com/awslabs/aurora-dsql-orms/blob/main/node/drizzle/README.md#migrations)
 
 `npm run deploy:local` builds the app, applies pending migrations to the configured DSQL cluster, and starts the app. Amplify builds first and runs `npm run db:migrate` before publishing. A migration failure fails the deployment. `npm run dev` uses a prepared database. You can apply pending migrations separately with `npm run db:migrate`.
 
@@ -129,7 +164,7 @@ The S3 bucket should remain private. Give the local AWS identity and the Amplify
 }
 ```
 
-For Amplify, add the variables from `.env.example` in the app environment settings. `amplify.yml` writes these values to `.env.production` before the Next.js build so they are available to the server runtime. The 10 MB upload size limit, allowed image types, and S3 upload prefix are defined in `lib/upload-constants.ts`. The region variable is named `S3_REGION` because Amplify reserves the `AWS_` prefix. Do not add long-lived AWS access keys to Amplify environment variables; attach an IAM SSR Compute role instead.
+For Amplify, add the variables from `.env.example` in the app environment settings. `amplify.yml` writes these values to `.env.production` before the Next.js build so they are available to the server runtime. The 10 MB upload size limit and allowed image types are defined in `src/shared/constants/upload.ts`. The S3 upload prefix is defined in `src/server/config/upload.ts`. The region variable is named `S3_REGION` because Amplify reserves the `AWS_` prefix. Do not add long-lived AWS access keys to Amplify environment variables; attach an IAM SSR Compute role instead.
 
 Configure bucket CORS so the browser can submit presigned uploads and read the finished photos to build the ZIP:
 

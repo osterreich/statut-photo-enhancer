@@ -12,4 +12,4 @@ Use APIs compatible with the installed Next.js version. Consult local documentat
 
 ## Feature flag naming
 
-Define feature flag helpers in `lib/feature-flags.ts` using the `is<Feature>Enabled()` naming pattern. Environment variable names for feature flags must use the exact `<FEATURE>_ENABLED` pattern. The currently approved names are `FREE_BETA_ENABLED` and `AI_PROCESSING_ENABLED`; do not introduce `SKIP_`, `DISABLE_`, or other alternative prefixes.
+Define feature flag helpers in `src/server/config/feature-flags.ts` using the `is<Feature>Enabled()` naming pattern. Environment variable names for feature flags must use the exact `<FEATURE>_ENABLED` pattern. The currently approved names are `FREE_BETA_ENABLED` and `AI_PROCESSING_ENABLED`; do not introduce `SKIP_`, `DISABLE_`, or other alternative prefixes.

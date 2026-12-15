@@ -1,6 +1,6 @@
 import { migrate } from "@aws/aurora-dsql-drizzle";
 
-import { createDatabase } from "../lib/db";
+import { createDatabase } from "../src/server/db/client";
 
 async function main() {
   const db = createDatabase("admin");
