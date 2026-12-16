@@ -2,6 +2,10 @@
 
 Make only the changes the user requests or that are required to implement the request. Preserve surrounding behavior. If a requirement is unclear and the answer would affect the implementation, ask the user before changing code.
 
+## External services and configuration
+
+Access AWS (including Amplify and Cognito) or any other external service for this project only when the user explicitly asks for that specific access. This applies to read-only checks through consoles, CLIs, APIs, connectors, and public endpoints. Only the user changes external service configuration. Use the local repository to diagnose issues and give the user the exact settings to apply themselves.
+
 ## MVP scope
 
 Implement the happy path with the least code and only essential security and data integrity checks. Automatic and manual retries, recovery flows, and dead-letter queues are out of scope.
