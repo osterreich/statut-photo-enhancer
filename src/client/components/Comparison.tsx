@@ -10,17 +10,83 @@ type Props = {
 };
 
 export default function Comparison({ before, after, hero = false, title = "Wnętrze" }: Props) {
-  const [split, setSplit] = useState(hero ? 53 : 45);
+  const initialSplit = hero ? 53 : 45;
+  const [split, setSplit] = useState(initialSplit);
   const [failed, setFailed] = useState(false);
+  const currentSplit = useRef(initialSplit);
   const frame = useRef(0);
+  const cursorFrame = useRef<number | null>(null);
   const manual = useRef(false);
   const original = useRef<HTMLImageElement>(null);
   const edited = useRef<HTMLImageElement>(null);
+  const range = useRef<HTMLInputElement>(null);
 
-  function stop() {
+  function updateSplit(value: number) {
+    currentSplit.current = value;
+    setSplit(value);
+  }
+
+  function stopFollowing() {
+    if (cursorFrame.current === null) return;
+    cancelAnimationFrame(cursorFrame.current);
+    cursorFrame.current = null;
+  }
+
+  function stopIntro() {
     manual.current = true;
     cancelAnimationFrame(frame.current);
   }
+
+  function takeControl() {
+    stopIntro();
+    stopFollowing();
+  }
+
+  useEffect(() => {
+    const input = range.current;
+    if (failed || !input) return;
+    const motion = hero ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+    let target = currentSplit.current;
+    let previousTime = 0;
+
+    function followCursor(now: number) {
+      const elapsed = Math.max(0, now - previousTime);
+      const ease = 1 - Math.exp(-elapsed / 100);
+      const next = currentSplit.current + (target - currentSplit.current) * ease;
+      if (motion?.matches || Math.abs(target - next) < 0.08) {
+        updateSplit(target);
+        cursorFrame.current = null;
+        return;
+      }
+      updateSplit(next);
+      previousTime = now;
+      cursorFrame.current = requestAnimationFrame(followCursor);
+    }
+
+    const move = (event: PointerEvent) => {
+      if (event.pointerType !== "mouse" || event.buttons !== 0) return;
+      if (hero && !manual.current) stopIntro();
+      const { left, width } = input.getBoundingClientRect();
+      target = Math.max(0, Math.min(100, (100 * (event.clientX - left)) / width));
+      if (!motion || motion.matches) {
+        updateSplit(target);
+      } else if (cursorFrame.current === null) {
+        previousTime = performance.now();
+        cursorFrame.current = requestAnimationFrame(followCursor);
+      }
+    };
+
+    if (hero) {
+      const options = { capture: true };
+      window.addEventListener("pointermove", move, options);
+      return () => {
+        window.removeEventListener("pointermove", move, options);
+        stopFollowing();
+      };
+    }
+    input.addEventListener("pointermove", move);
+    return () => input.removeEventListener("pointermove", move);
+  }, [hero, failed]);
 
   useEffect(() => {
     if (!hero || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -39,11 +105,11 @@ export default function Comparison({ before, after, hero = false, title = "Wnęt
         const t = Math.max(0, (now - startTime) / 1150);
         const i = Math.floor(t);
         if (i >= steps.length - 1) {
-          setSplit(53);
+          updateSplit(53);
           return;
         }
         const ease = (1 - Math.cos((t - i) * Math.PI)) / 2;
-        setSplit(steps[i] + (steps[i + 1] - steps[i]) * ease);
+        updateSplit(steps[i] + (steps[i + 1] - steps[i]) * ease);
         frame.current = requestAnimationFrame(animate);
       }
       frame.current = requestAnimationFrame(animate);
@@ -71,17 +137,11 @@ export default function Comparison({ before, after, hero = false, title = "Wnęt
             {split < 78 && <span className={s.after}>Po</span>}
           </div>
         </div>
-        <input type="range" min="0" max="100" step="1" value={Math.round(split)}
+        <input ref={range} type="range" min="0" max="100" step="1" value={Math.round(split)}
           aria-label="Porównaj zdjęcia przed i po"
           aria-valuetext={Math.round(split) + "% oryginału"}
-          onPointerDown={stop} onFocus={stop}
-          onPointerMove={(event) => {
-            if (event.pointerType !== "mouse" || event.buttons !== 0) return;
-            if (hero && !manual.current) stop();
-            const { left, width } = event.currentTarget.getBoundingClientRect();
-            setSplit(Math.max(0, Math.min(100, (100 * (event.clientX - left)) / width)));
-          }}
-          onChange={event => { stop(); setSplit(Number(event.target.value)); }} />
+          onPointerDown={takeControl} onFocus={takeControl}
+          onChange={event => { takeControl(); updateSplit(Number(event.target.value)); }} />
       </>}
     </div>
   );
