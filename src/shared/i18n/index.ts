@@ -1,6 +1,11 @@
-import messages from "./pl.json";
+import en from "./en.json";
+import pl from "./pl.json";
 
-export const locale = "pl-PL";
+const messagesByLocale = { "pl-PL": pl, en } satisfies Record<string, typeof pl>;
+
+export const locale = "pl-PL" satisfies keyof typeof messagesByLocale;
+
+const messages = messagesByLocale[locale];
 
 type MessageKey = keyof typeof messages;
 
