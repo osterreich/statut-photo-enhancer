@@ -1,17 +1,19 @@
 import Link from "next/link";
 import { useState } from "react";
+import { locale, t } from "@/shared/i18n";
+import AccentText from "./AccentText";
 import { Icon } from "./Icon";
 import type { Job, JobsResponse } from "@/client/services/jobs-api";
 import s from "./Relvo.module.css";
 
 const statusLabels: Record<string, string> = {
-  draft: "Szkic",
-  uploading: "Przesyłanie",
-  queued: "W kolejce",
-  processing: "W obróbce",
-  saving: "Zapisywanie",
-  completed: "Gotowe",
-  partially_failed: "Obróbka zakończona z błędami",
+  draft: t("history.status.draft"),
+  uploading: t("history.status.uploading"),
+  queued: t("history.status.queued"),
+  processing: t("history.status.processing"),
+  saving: t("history.status.saving"),
+  completed: t("history.status.completed"),
+  partially_failed: t("history.status.partiallyFailed"),
 };
 
 export default function History({ data, error, refresh }: {
@@ -23,15 +25,15 @@ export default function History({ data, error, refresh }: {
   const [deleteError, setDeleteError] = useState("");
 
   async function deleteJob(job: Job) {
-    if (!window.confirm("Usunąć to zadanie i wszystkie jego zdjęcia?")) return;
+    if (!window.confirm(t("history.delete.confirm"))) return;
     setDeleting(job.jobId);
     setDeleteError("");
     try {
       const response = await fetch(`/api/jobs/${job.jobId}`, { method: "DELETE" });
-      if (!response.ok) throw new Error("Nie udało się usunąć zadania.");
+      if (!response.ok) throw new Error(t("history.delete.error"));
       await refresh();
     } catch (error) {
-      setDeleteError(error instanceof Error ? error.message : "Nie udało się usunąć zadania.");
+      setDeleteError(error instanceof Error ? error.message : t("history.delete.error"));
     } finally {
       setDeleting(undefined);
     }
@@ -39,13 +41,13 @@ export default function History({ data, error, refresh }: {
 
   return <main className={s.results}>
     <div className={s.resultsTitle}>
-      <h1>Moje zdjęcia<em>.</em></h1>
-      <Link className={s.secondary} href="/"><Icon name="plus"/> Nowe zdjęcia</Link>
+      <h1><AccentText text={t("history.list.title")}/></h1>
+      <Link className={s.secondary} href="/"><Icon name="plus"/> {t("photos.actions.new")}</Link>
     </div>
-    <button className={`${s.textButton} ${s.refresh}`} type="button" onClick={() => void refresh()}>Odśwież</button>
+    <button className={`${s.textButton} ${s.refresh}`} type="button" onClick={() => void refresh()}>{t("history.actions.refresh")}</button>
     {(error || deleteError) && <p role="alert" className={s.hint}>{deleteError || error}</p>}
-    {!data && !error && <p role="status">Wczytujemy zdjęcia…</p>}
-    {data?.jobs.length === 0 && <p>Nie masz jeszcze żadnych zdjęć.</p>}
+    {!data && !error && <p role="status">{t("history.list.loading")}</p>}
+    {data?.jobs.length === 0 && <p>{t("history.list.empty")}</p>}
     <ul className={s.history}>
       {data?.jobs.map((job) => {
         const cover = job.photos.find((photo) => photo.originalUrl) ?? job.photos[0];
@@ -54,21 +56,21 @@ export default function History({ data, error, refresh }: {
         return <li key={job.jobId}>
           {cover && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={cover.previewUrl} alt="Podgląd zdjęcia" loading="lazy" />
+            <img src={cover.previewUrl} alt={t("history.job.preview")} loading="lazy" />
           )}
           <div className={s.historyDetails}>
             <h2>{statusLabels[job.status] ?? job.status}</h2>
-            <time dateTime={job.createdAt}>{new Date(job.createdAt).toLocaleString("pl-PL")}</time>
-            <progress aria-label="Postęp zadania" max={Math.max(1, job.totalPhotos)} value={progress}/>
-            <p>{progress} / {job.totalPhotos}</p>
-            {job.failedPhotos > 0 && <p>Nieudane: {job.failedPhotos}</p>}
+            <time dateTime={job.createdAt}>{new Date(job.createdAt).toLocaleString(locale)}</time>
+            <progress aria-label={t("history.job.progress")} max={Math.max(1, job.totalPhotos)} value={progress}/>
+            <p>{t("common.progress.fraction", { current: progress, total: job.totalPhotos })}</p>
+            {job.failedPhotos > 0 && <p>{t("history.job.failed", { count: job.failedPhotos })}</p>}
           </div>
           <div className={s.historyActions}>
             {(job.completedPhotos > 0 || !job.canDelete) && <Link className={s.secondary} href={`/?job_id=${encodeURIComponent(job.jobId)}`}>
-              {job.completedPhotos > 0 ? "Zobacz zdjęcia" : "Zobacz status"} <Icon name="right"/>
+              {job.completedPhotos > 0 ? t("history.job.openPhotos") : t("history.job.openStatus")} <Icon name="right"/>
             </Link>}
             {job.canDelete && <button className={s.textButton} type="button" disabled={Boolean(deleting)} onClick={() => void deleteJob(job)}>
-              {deleting === job.jobId ? "Usuwanie…" : "Usuń zadanie"}
+              {deleting === job.jobId ? t("history.delete.pending") : t("history.delete.action")}
             </button>}
           </div>
         </li>;

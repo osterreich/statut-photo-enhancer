@@ -1,3 +1,4 @@
+import { t } from "@/shared/i18n";
 import { fetchOrderDownloads } from "./jobs-api";
 import type { Photo } from "@/client/types/gallery";
 
@@ -14,7 +15,7 @@ function download(url: string, name: string) {
 export async function downloadExamplePhotos(photos: Photo[], signal: AbortSignal) {
   const items = await Promise.all(photos.map(async photo => {
     const response = await fetch(photo.after, { signal });
-    if (!response.ok) throw new Error("Download failed");
+    if (!response.ok) throw new Error(t("gallery.download.exampleError"));
     return new Uint8Array(await response.arrayBuffer());
   }));
   let blob: Blob;
@@ -35,7 +36,7 @@ export async function downloadOrder(jobId: string, signal: AbortSignal) {
   const downloads = await fetchOrderDownloads(jobId, signal);
   const files = await Promise.all(downloads.map(async ({ fileName, url }) => {
     const photo = await fetch(url, { signal });
-    if (!photo.ok) throw new Error("Nie udało się pobrać zdjęcia.");
+    if (!photo.ok) throw new Error(t("gallery.download.photoError"));
     return [fileName, new Uint8Array(await photo.arrayBuffer())] as const;
   }));
   const { zipSync } = await import("fflate");

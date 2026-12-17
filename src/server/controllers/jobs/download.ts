@@ -1,3 +1,4 @@
+import { t } from "@/shared/i18n";
 import { getOrderForJob } from "@/server/repositories/order";
 import { ORDER_STATUSES } from "@/shared/constants/order";
 import { getJobForOwner } from "@/server/repositories/job";
@@ -12,17 +13,17 @@ export async function downloadJob(_request: Request, { params }: { params: Promi
   // A paid order must be read before the photos it made final.
   const order = await getOrderForJob(jobId);
   const result = await getJobForOwner(jobId, owner);
-  if (!result) return Response.json({ message: "Nie znaleziono zadania." }, { status: 404 });
+  if (!result) return Response.json({ message: t("jobs.details.notFound") }, { status: 404 });
   if (!canDeleteJobPhotos(result.photos)) {
-    return Response.json({ message: "Zdjęcia nie są gotowe do pobrania." }, { status: 409 });
+    return Response.json({ message: t("gallery.download.notReady") }, { status: 409 });
   }
 
   if (order?.status !== ORDER_STATUSES.PAID) {
-    return Response.json({ message: "Najpierw zakończ zamówienie." }, { status: 402 });
+    return Response.json({ message: t("gallery.download.orderRequired") }, { status: 402 });
   }
   const selected = result.photos.filter(({ status, resultKey }) => status === PHOTO_STATUSES.COMPLETED && resultKey);
   if (!selected.length) {
-    return Response.json({ message: "Zdjęcia z zamówienia są niedostępne." }, { status: 409 });
+    return Response.json({ message: t("gallery.download.orderPhotosUnavailable") }, { status: 409 });
   }
 
   const downloads = await Promise.all(selected.map(async (photo) => {

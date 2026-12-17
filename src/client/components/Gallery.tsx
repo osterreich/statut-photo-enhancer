@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import { t } from "@/shared/i18n";
 import type { Batch } from "@/client/types/gallery";
 import { calculate, formatPrice, photoCount, toggle } from "@/client/helpers/gallery";
+import AccentText from "./AccentText";
 import { Icon } from "./Icon";
 import Comparison from "./Comparison";
 import Modal from "./Modal";
@@ -30,7 +32,12 @@ export default function Gallery({ batch, reset, refresh, payment, unitAmount }: 
   const { total: selectionTotal, charged, freeId } = calculate(checkout ? [] : ids, batch, unitAmount);
   const total = checkout ? Math.round(checkout.total * 100) : selectionTotal;
   const price = unitAmount === null ? null : formatPrice(unitAmount);
-  const formattedTotal = total === null ? "Cena niedostępna" : formatPrice(total);
+  const freePrice = freeId ? t("gallery.summary.free") : "";
+  const chargedPrice = price && charged ? t("gallery.summary.charged", { count: charged, price }) : "";
+  const breakdown = freePrice && chargedPrice
+    ? t("gallery.summary.mixed", { freePrice, chargedPrice })
+    : freePrice || chargedPrice;
+  const formattedTotal = total === null ? t("gallery.price.unavailable") : formatPrice(total);
   const index = photos.findIndex((photo) => photo.id === focusedId);
   const focused = photos[index];
   const paid = checkout?.status === "paid";
@@ -49,7 +56,7 @@ export default function Gallery({ batch, reset, refresh, payment, unitAmount }: 
     try {
       if (example) {
         await downloadExamplePhotos(photos.filter((photo) => ids.includes(photo.id)), signal);
-        setMessage("Pobieranie wersji demonstracyjnej. Nie pobrano opłaty.");
+        setMessage(t("gallery.download.exampleStarted"));
       } else {
         const url = paid ? null : await checkoutPhotos(batch.id, signal, checkout ? undefined : { photoIds: ids, total });
         if (url) {
@@ -57,10 +64,10 @@ export default function Gallery({ batch, reset, refresh, payment, unitAmount }: 
           return;
         }
         await downloadOrder(batch.id, signal);
-        setMessage("Rozpoczęto pobieranie.");
+        setMessage(t("gallery.download.started"));
       }
     } catch (error) {
-      if (!signal.aborted) setMessage(error instanceof Error ? error.message : "Nie udało się dokończyć zamówienia.");
+      if (!signal.aborted) setMessage(error instanceof Error ? error.message : t("gallery.order.error"));
     } finally {
       if (!signal.aborted && !example) await refresh();
       task.current = null;
@@ -70,10 +77,10 @@ export default function Gallery({ batch, reset, refresh, payment, unitAmount }: 
 
   const orderButton = <button className={s.action} disabled={!ids.length || busy || waitingForPayment || total === null}
     onClick={() => !checkout && (!example || total) ? setConfirm(true) : void submit()}>
-    {busy ? "Proszę czekać…" : !ids.length ? "Wybierz zdjęcia" : needsPayment
-      ? <>{waitingForPayment ? "Potwierdzamy płatność…" : pending ? "Dokończ płatność" : "Ponów płatność"} <Icon name="right"/></>
-      : total === null ? "Cena niedostępna" : !paid && total ? <>Przejdź do płatności <Icon name="right"/></>
-      : <><Icon name="download"/> {!paid && freeId ? "Pobierz za darmo" : "Pobierz ZIP"}</>}
+    {busy ? t("gallery.order.busy") : !ids.length ? t("photos.actions.choose") : needsPayment
+      ? <>{waitingForPayment ? t("gallery.payment.confirming") : pending ? t("gallery.payment.resume") : t("gallery.payment.retry")} <Icon name="right"/></>
+      : total === null ? t("gallery.price.unavailable") : !paid && total ? <>{t("gallery.payment.open")} <Icon name="right"/></>
+      : <><Icon name="download"/> {!paid && freeId ? t("gallery.download.free") : t("gallery.download.zip")}</>}
   </button>;
 
   function select(id: string) {
@@ -85,39 +92,39 @@ export default function Gallery({ batch, reset, refresh, payment, unitAmount }: 
     <main className={s.results}>
       <div className={s.resultsTitle}>
         <div>
-          <h1>{single ? <>Zdjęcie gotowe<em>!</em></> : paid ? <>Zdjęcia są gotowe<em>!</em></> : needsPayment ? <>Wybrane zdjęcia<em>.</em></> : <>Które zdjęcia chcesz pobrać<em>?</em></>}</h1>
-          <p>{single ? "Przesuń suwak, aby porównać efekt." : paid ? "Zdjęcia z zamówienia możesz pobrać ponownie." : needsPayment ? "Wybór jest potwierdzony. Dokończ płatność za ten zestaw." :
-            "Kliknij zdjęcie, żeby zobaczyć porównanie. Zaznacz wybrane kadry."}</p>
+          <h1><AccentText text={t(single ? "gallery.title.single" : paid ? "gallery.title.paid" : needsPayment ? "gallery.title.pending" : "gallery.title.select")}/></h1>
+          <p>{single ? t("gallery.description.single") : paid ? t("gallery.description.paid") : needsPayment ? t("gallery.description.pending") :
+            t("gallery.description.select")}</p>
         </div>
-        {!single && <button className={s.secondary} disabled={busy} onClick={reset}><Icon name="plus"/> Nowe zdjęcia</button>}
+        {!single && <button className={s.secondary} disabled={busy} onClick={reset}><Icon name="plus"/> {t("photos.actions.new")}</button>}
       </div>
-      {example && <p className={s.hint}>Przykładowa galeria · Bez opłat</p>}
+      {example && <p className={s.hint}>{t("gallery.example.hint")}</p>}
       {single ? (
         <div className={s.single}>
           <Comparison {...photos[0]} title={photos[0].name} />
           <div className={s.singleOrder}>
-            <div className={s.row}><strong>{paid ? "Gotowe do pobrania" : freeId ? "Pierwsze zdjęcie" : "Jedno zdjęcie"}</strong>
+            <div className={s.row}><strong>{paid ? t("gallery.single.ready") : freeId ? t("gallery.single.firstPhoto") : t("gallery.single.onePhoto")}</strong>
               {!paid && <b>{formattedTotal}</b>}
             </div>
             {orderButton}
-            <button className={s.more} onClick={reset} disabled={busy}><Icon name="plus"/> Dodaj kolejne zdjęcia</button>
+            <button className={s.more} onClick={reset} disabled={busy}><Icon name="plus"/> {t("gallery.actions.addMore")}</button>
           </div>
         </div>
       ) : <>
         <div className={s.grid}>
           {photos.map((photo) => {
             const checked = ids.includes(photo.id);
-            const label = freeId === photo.id ? "Gratis" : !ids.length && batch.freeAvailable ? "Do wyboru" : price;
+            const label = freeId === photo.id ? t("gallery.tile.free") : !ids.length && batch.freeAvailable ? t("gallery.tile.available") : price;
             return (
               <article key={photo.id} className={s.tile} data-checked={!checkout && checked}>
-                <button className={s.photoBtn} onClick={() => setFocusedId(photo.id)} aria-label={"Porównaj " + photo.name}>
+                <button className={s.photoBtn} onClick={() => setFocusedId(photo.id)} aria-label={t("gallery.tile.compare", { name: photo.name })}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={photo.after} alt={photo.name}/>
                   {!checkout && label && <span className={s.price}>{label}</span>}
                   <span className={s.expand}><Icon name="expand"/></span>
                 </button>
                 {!checkout && <button className={s.tick} role="checkbox" aria-checked={checked}
-                  aria-label={"Wybierz " + photo.name} disabled={busy} onClick={() => select(photo.id)}>
+                  aria-label={t("gallery.tile.select", { name: photo.name })} disabled={busy} onClick={() => select(photo.id)}>
                   {checked && <Icon name="check"/>}
                 </button>}
               </article>
@@ -126,11 +133,10 @@ export default function Gallery({ batch, reset, refresh, payment, unitAmount }: 
         </div>
         <div className={s.summary}>
           <div aria-live="polite">
-            <h2>{paid ? photoCount(ids.length) + " do pobrania" : ids.length ? "Wybrano " + photoCount(ids.length) : batch.freeAvailable ? "Wybierz jedno zdjęcie gratis" : "Wybierz zdjęcia"}</h2>
-            {!checkout && total !== null && <p>{!ids.length ? "Płacisz tylko za wybrane zdjęcia." :
-              (freeId ? "1 gratis" : "") + (freeId && charged ? " + " : "") + (charged ? charged + " × " + price : "")}</p>}
+            <h2>{paid ? t("gallery.summary.downloadable", { photos: photoCount(ids.length) }) : ids.length ? t("photos.selection.selected", { photos: photoCount(ids.length) }) : batch.freeAvailable ? t("gallery.summary.selectFree") : t("photos.actions.choose")}</h2>
+            {!checkout && total !== null && <p>{ids.length ? breakdown : t("gallery.summary.selectedOnly")}</p>}
           </div>
-          {!paid && <strong>{total === null ? formattedTotal : `Razem ${formattedTotal}`}</strong>}
+          {!paid && <strong>{total === null ? formattedTotal : t("gallery.summary.total", { total: formattedTotal })}</strong>}
           {orderButton}
         </div>
       </>}
@@ -138,21 +144,25 @@ export default function Gallery({ batch, reset, refresh, payment, unitAmount }: 
       {focused && <Modal large title={focused.name} close={() => setFocusedId(undefined)}>
         <Comparison key={focused.id} {...focused} title={focused.name}/>
         <div className={s.controls}>
-          <button className={s.round} aria-label="Poprzednie" onClick={() => setFocusedId(photos[(index + photos.length - 1) % photos.length].id)}><Icon name="prev"/></button>
+          <button className={s.round} aria-label={t("gallery.preview.previous")} onClick={() => setFocusedId(photos[(index + photos.length - 1) % photos.length].id)}><Icon name="prev"/></button>
           <button disabled={busy} className={s.action} onClick={() => {
             if (!checkout) select(focused.id);
             setFocusedId(undefined);
           }}>
-            {checkout ? "Wróć do zdjęć" : ids.includes(focused.id) ? "Odznacz zdjęcie" : "Wybierz zdjęcie"}
+            {checkout ? t("photos.actions.back") : ids.includes(focused.id) ? t("gallery.preview.deselect") : t("gallery.preview.select")}
           </button>
-          <button className={s.round} aria-label="Następne" onClick={() => setFocusedId(photos[(index + 1) % photos.length].id)}><Icon name="next"/></button>
+          <button className={s.round} aria-label={t("gallery.preview.next")} onClick={() => setFocusedId(photos[(index + 1) % photos.length].id)}><Icon name="next"/></button>
         </div>
       </Modal>}
-      {confirm && !checkout && total !== null && <Modal title={example ? "Podgląd zamówienia" : "Potwierdź wybór"} close={() => setConfirm(false)}>
-        <p>{photoCount(ids.length)}{freeId && " · 1 gratis"}{charged > 0 && ` · ${charged} × ${price}`}</p>
-        <h2>Razem {formattedTotal}</h2>
-        <p>{example ? "To demonstracja. Możesz pobrać przykład bez płacenia." : "Po potwierdzeniu usuniemy pozostałe zdjęcia. Wybór będzie ostateczny."}</p>
-        <button className={s.action} onClick={() => void submit()}>{example ? "Pobierz przykład" : total ? "Potwierdź i przejdź do płatności" : "Potwierdź i pobierz"}</button>
+      {confirm && !checkout && total !== null && <Modal title={example ? t("gallery.confirm.exampleTitle") : t("gallery.confirm.title")} close={() => setConfirm(false)}>
+        <p>
+          {photoCount(ids.length)}
+          {freePrice && t("gallery.confirm.breakdownItem", { item: freePrice })}
+          {chargedPrice && t("gallery.confirm.breakdownItem", { item: chargedPrice })}
+        </p>
+        <h2>{t("gallery.summary.total", { total: formattedTotal })}</h2>
+        <p>{example ? t("gallery.confirm.exampleDescription") : t("gallery.confirm.description")}</p>
+        <button className={s.action} onClick={() => void submit()}>{example ? t("gallery.confirm.downloadExample") : total ? t("gallery.confirm.pay") : t("gallery.confirm.download")}</button>
       </Modal>}
     </main>
   );

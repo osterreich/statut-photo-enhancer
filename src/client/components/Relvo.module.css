@@ -75,6 +75,7 @@
 .scene:has(input:focus-visible) .handle,.compare:has(input:focus-visible) .handle {outline:4px solid white;box-shadow:0 0 0 6px black}
 .mediaError {position:absolute;inset:50% auto auto 50%;background:#151515;color:white;padding:8px;z-index:3}
 .intro {z-index:1;pointer-events:none;text-shadow:0 2px 18px #0003}
+.intro h1,.intro p {white-space:pre-line}
 .intro h1 {font-size:clamp(44px,min(5.15vw,8svh),102px);letter-spacing:-.059em;line-height:.98;font-weight:830}
 .intro h2 {font-size:clamp(20px,min(2.22vw,3.6svh),41px);line-height:1.14;font-weight:720;letter-spacing:-.04em;margin:.72em 0 .25em}
 .intro p {font-size:clamp(16px,min(1.7vw,2.84svh),31px);line-height:1.2;font-weight:450;letter-spacing:-.024em}

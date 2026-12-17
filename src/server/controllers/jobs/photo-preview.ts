@@ -1,3 +1,4 @@
+import { t } from "@/shared/i18n";
 import { getJobForOwner } from "@/server/repositories/job";
 import { PHOTO_STATUSES } from "@/shared/constants/job";
 import { getRequestIdentity } from "@/server/services/session";
@@ -20,7 +21,7 @@ export async function getPhotoPreview(
     : photo?.previewKey;
 
   if (!key) {
-    return Response.json({ message: "Preview not found" }, { status: 404 });
+    return Response.json({ message: t("api.photos.preview.notFound") }, { status: 404 });
   }
 
   const previewUrl = await createS3DownloadUrl(key);

@@ -1,3 +1,4 @@
+import { t } from "@/shared/i18n";
 import type { CreateJobResponse } from "@/client/types/upload";
 import type { Checkout } from "@/client/types/gallery";
 
@@ -34,7 +35,7 @@ export async function fetchJobs(): Promise<JobsResponse> {
   const response = await fetch("/api/jobs", {
     cache: "no-store",
   });
-  return json(response, "Nie udało się wczytać zdjęć.");
+  return json(response, t("jobs.load.error"));
 }
 
 export async function submitPhotos(
@@ -50,8 +51,8 @@ export async function submitPhotos(
       photos: files.map(({ type, name, size }) => ({ contentType: type, fileName: name, size })),
     }),
   });
-  const { jobId, uploads } = await json<CreateJobResponse>(response, "Nie udało się utworzyć zadania.");
-  if (!jobId || !uploads || uploads.length !== files.length) throw new Error("Nie udało się przygotować przesyłania.");
+  const { jobId, uploads } = await json<CreateJobResponse>(response, t("upload.create.error"));
+  if (!jobId || !uploads || uploads.length !== files.length) throw new Error(t("upload.prepare.error"));
 
   for (const [index, file] of files.entries()) {
     const { photoId, url, fields } = uploads[index];
@@ -59,9 +60,9 @@ export async function submitPhotos(
     for (const [key, value] of Object.entries(fields)) formData.append(key, value);
     formData.append("file", file);
     const uploaded = await fetch(url, { method: "POST", body: formData });
-    if (!uploaded.ok) throw new Error(`Nie udało się przesłać ${file.name}.`);
+    if (!uploaded.ok) throw new Error(t("upload.file.error", { name: file.name }));
     const confirmation = await fetch(`/api/jobs/${jobId}/photos/${photoId}/uploaded`, { method: "POST" });
-    if (!confirmation.ok) throw new Error(`Nie udało się potwierdzić przesłania ${file.name}.`);
+    if (!confirmation.ok) throw new Error(t("upload.file.confirmError", { name: file.name }));
     onProgress(index + 1);
   }
 
@@ -70,7 +71,7 @@ export async function submitPhotos(
   });
   if (!started.ok) {
     const body = await started.json().catch(() => null);
-    throw new Error(body?.message ?? "Nie udało się rozpocząć obróbki.");
+    throw new Error(body?.message ?? t("processing.start.error"));
   }
   return jobId;
 }
@@ -81,14 +82,14 @@ export async function checkoutPhotos(jobId: string, signal: AbortSignal, selecti
     ...(selection && { headers: { "Content-Type": "application/json" }, body: JSON.stringify(selection) }),
     signal,
   });
-  const order = await json<{ checkoutUrl?: string; orderStatus?: string }>(checkout, "Nie udało się otworzyć płatności.");
+  const order = await json<{ checkoutUrl?: string; orderStatus?: string }>(checkout, t("gallery.payment.openError"));
   if (order.checkoutUrl) return order.checkoutUrl;
-  if (order.orderStatus !== "paid") throw new Error("Zdjęcia nie są dostępne do pobrania.");
+  if (order.orderStatus !== "paid") throw new Error(t("gallery.download.unavailable"));
   return null;
 }
 
 export async function fetchOrderDownloads(jobId: string, signal: AbortSignal) {
   const response = await fetch(`/api/jobs/${jobId}/download`, { signal });
-  const { downloads } = await json<{ downloads: { fileName: string; url: string }[] }>(response, "Nie udało się przygotować pobierania.");
+  const { downloads } = await json<{ downloads: { fileName: string; url: string }[] }>(response, t("gallery.download.prepareError"));
   return downloads;
 }

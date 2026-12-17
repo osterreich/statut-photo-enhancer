@@ -1,3 +1,4 @@
+import { t } from "@/shared/i18n";
 import packageJson from "../../../package.json";
 
 function getShortCommit(): string {
@@ -33,8 +34,8 @@ export function getBuildInfo() {
     environment,
     label:
       environment === "local"
-        ? `v${version} · local · ${commit}`
-        : `v${version} · ${environment} · ${branch} · ${commit}`,
+        ? t("common.build.local", { version, commit })
+        : t("common.build.deployed", { version, environment, branch, commit }),
     version,
   };
 }

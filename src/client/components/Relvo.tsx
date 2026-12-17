@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
 import { ALLOWED_IMAGE_TYPES, MAX_PHOTOS_PER_JOB, MAX_UPLOAD_SIZE_BYTES, MAX_UPLOAD_SIZE_MB } from "@/shared/constants/upload";
+import { t } from "@/shared/i18n";
+import AccentText from "./AccentText";
 import Comparison from "./Comparison";
 import Gallery from "./Gallery";
 import History from "./History";
@@ -16,9 +18,9 @@ import type { Batch } from "@/client/types/gallery";
 import s from "./Relvo.module.css";
 
 const titles = {
-  how: "Jak to działa?", pricing: "Cennik", menu: "Menu", login: "Zaloguj się",
-  terms: "Regulamin", privacy: "Polityka prywatności", cookies: "Ustawienia cookies",
-  contact: "Kontakt", upload: "Dodaj zdjęcia", trueview: "TrueView", wait: "Przygotowujemy zdjęcia",
+  how: t("main.how.title"), pricing: t("main.pricing.title"), menu: t("main.menu.title"), login: t("auth.signIn.title"),
+  terms: t("legal.terms.title"), privacy: t("legal.privacy.title"), cookies: t("legal.cookies.title"),
+  contact: t("legal.contact.title"), upload: t("upload.dialog.title"), trueview: t("main.trueView.title"), wait: t("processing.dialog.title"),
 };
 
 type Panel = keyof typeof titles;
@@ -58,7 +60,7 @@ export default function Relvo({ history = false, initialJobId, payment, buildLab
         setJobsError("");
       }
     } catch (error) {
-      if (id === requestId.current) setJobsError(error instanceof Error ? error.message : "Nie udało się wczytać zdjęć.");
+      if (id === requestId.current) setJobsError(error instanceof Error ? error.message : t("jobs.load.error"));
     }
   }, []);
 
@@ -83,7 +85,7 @@ export default function Relvo({ history = false, initialJobId, payment, buildLab
   const batch: Batch | null = sample ?? (finished && job.completedPhotos > 0 ? {
     id: job.jobId,
     photos: job.photos.flatMap(({ photoId, originalUrl, previewUrl }, index) => originalUrl
-      ? [{ id: photoId, before: originalUrl, after: previewUrl, name: `Zdjęcie ${index + 1}` }] : []),
+      ? [{ id: photoId, before: originalUrl, after: previewUrl, name: t("photos.item.name", { index: index + 1 }) }] : []),
     freeAvailable: data?.freeAvailable ?? false,
     checkout: job.checkout,
   } : null);
@@ -123,14 +125,14 @@ export default function Relvo({ history = false, initialJobId, payment, buildLab
     if (!incoming.length || submitting || !hero || jobId) return;
     const messages: string[] = [];
     const valid = incoming.filter((file) => file.size > 0 && ALLOWED_IMAGE_TYPES.includes(file.type.toLowerCase()));
-    if (valid.length !== incoming.length) messages.push("Obsługujemy pliki JPG, PNG i WebP.");
+    if (valid.length !== incoming.length) messages.push(t("upload.validation.fileType"));
     const sized = valid.filter((file) => file.size <= MAX_UPLOAD_SIZE_BYTES);
-    if (sized.length !== valid.length) messages.push(`Maksymalny rozmiar zdjęcia to ${MAX_UPLOAD_SIZE_MB} MB.`);
+    if (sized.length !== valid.length) messages.push(t("upload.validation.fileSize", { size: MAX_UPLOAD_SIZE_MB }));
     const unique = sized.filter((file, index) => ![...files.map((entry) => entry.file), ...sized.slice(0, index)]
       .some((other) => other.name === file.name && other.size === file.size && other.lastModified === file.lastModified));
-    if (unique.length !== sized.length) messages.push("Pominięto duplikaty.");
+    if (unique.length !== sized.length) messages.push(t("upload.validation.duplicates"));
     const accepted = unique.slice(0, MAX_PHOTOS_PER_JOB - files.length);
-    if (accepted.length < unique.length) messages.push(`Możesz dodać do ${MAX_PHOTOS_PER_JOB} zdjęć naraz.`);
+    if (accepted.length < unique.length) messages.push(t("upload.validation.fileCount", { count: MAX_PHOTOS_PER_JOB }));
     const entries = accepted.map((file) => {
       const url = URL.createObjectURL(file);
       urls.current.add(url);
@@ -159,7 +161,7 @@ export default function Relvo({ history = false, initialJobId, payment, buildLab
       setRemoveDebris(false);
       setPanel(null);
     } catch (error) {
-      setError(error instanceof Error ? error.message : "Nie udało się przygotować zdjęć.");
+      setError(error instanceof Error ? error.message : t("upload.submit.error"));
       if (confirmed === files.length) clearFiles();
       setPanel("upload");
     } finally {
@@ -178,15 +180,15 @@ export default function Relvo({ history = false, initialJobId, payment, buildLab
   const nav = <>
     <button onClick={() => setPanel("how")}>{titles.how}</button>
     <button onClick={() => setPanel("pricing")}>{titles.pricing}</button>
-    {(history || jobId || data?.jobs.length) ? <Link href="/moje-zdjecia">Moje zdjęcia</Link> : null}
+    {(history || jobId || data?.jobs.length) ? <Link href="/moje-zdjecia">{t("history.navigation.label")}</Link> : null}
     <div className={s.login}>
-      {data?.auth.signedIn ? <form method="post" action="/api/auth/logout"><button type="submit">Wyloguj się</button></form>
+      {data?.auth.signedIn ? <form method="post" action="/api/auth/logout"><button type="submit">{t("auth.signOut.action")}</button></form>
         : <button onClick={() => setPanel("login")}>{titles.login}</button>}
     </div>
   </>;
   const canOfferFree = data?.freeAvailable ?? true;
   const price = unitAmount === null ? null : formatPrice(unitAmount);
-  const openHistory = <Link className={s.secondary} href="/moje-zdjecia">Moje zdjęcia <Icon name="right"/></Link>;
+  const openHistory = <Link className={s.secondary} href="/moje-zdjecia">{t("history.navigation.label")} <Icon name="right"/></Link>;
 
   return (
     <div className={s.app} data-home={hero}
@@ -197,14 +199,14 @@ export default function Relvo({ history = false, initialJobId, payment, buildLab
       }}
       onDragLeave={event => { if (!event.relatedTarget) setDrag(false); }} onDrop={drop}>
       <input ref={input} hidden type="file" multiple accept={ALLOWED_IMAGE_TYPES.join(",")}
-        aria-label="Pliki zdjęć" onChange={event => {
+        aria-label={t("upload.input.label")} onChange={event => {
           add(Array.from(event.target.files ?? []));
           event.target.value = "";
         }}/>
       <header className={s.header}>
-        <button className={s.logo} aria-label="Relvo — strona główna" onClick={reset}>relvo<em>.</em></button>
+        <button className={s.logo} aria-label={t("common.navigation.home")} onClick={reset}><AccentText text={t("common.brand.wordmark")}/></button>
         <nav className={s.nav}>{nav}</nav>
-        <button className={s.menu} aria-label="Menu" onClick={() => setPanel("menu")}><Icon name="menu"/></button>
+        <button className={s.menu} aria-label={t("main.menu.title")} onClick={() => setPanel("menu")}><Icon name="menu"/></button>
       </header>
       {batch && batch.photos.length > 0 ? <Gallery key={batch.id} batch={batch} reset={reset}
         refresh={refresh} unitAmount={unitAmount} payment={jobId === initialJobId ? payment : undefined}/> : history ?
@@ -212,109 +214,109 @@ export default function Relvo({ history = false, initialJobId, payment, buildLab
         <main className={s.hero}>
           <Comparison hero before="/relvo/before.jpg" after="/relvo/after.jpg"/>
           <div className={s.intro}>
-            <h1>Lepsze zdjęcia.<br/>Ta sama<br/>nieruchomość<em>.</em></h1>
-            <h2>Masz już zdjęcia? To wystarczy.</h2>
-            <p>Usuniemy bałagan, poprawimy światło,<br/> kolory i perspektywę.</p>
+            <h1><AccentText text={t("main.banner.title")}/></h1>
+            <h2>{t("main.banner.subtitle")}</h2>
+            <p>{t("main.banner.description")}</p>
           </div>
-          {signInFailed && <p role="alert" className={s.signInError}>Nie udało się zalogować przez Google. Spróbuj ponownie.</p>}
+          {signInFailed && <p role="alert" className={s.signInError}>{t("auth.signIn.error")}</p>}
           <button className={s.proof} onClick={() => setPanel("trueview")}>
-            <Icon name="shield"/><span>TrueView<small>Stan wykończenia bez zmian</small></span>
+            <Icon name="shield"/><span>{t("main.trueView.title")}<small>{t("main.trueView.badge")}</small></span>
           </button>
           <div className={s.dock}>
             <Icon name="photos"/>
             <div className={s.offer}>
-              <h2>{canOfferFree ? "Pierwsze zdjęcie gratis" : "Wybierz najlepsze kadry"}</h2>
-              <p>{canOfferFree ? "Bez rejestracji. " : ""}{price
-                ? <>{price} za każde {canOfferFree && "kolejne "}wybrane zdjęcie.</>
-                : "Cena jest chwilowo niedostępna."}</p>
+              <h2>{canOfferFree ? t("main.offer.freeTitle") : t("main.offer.paidTitle")}</h2>
+              <p>{price
+                ? t(canOfferFree ? "main.offer.freeDescription" : "main.offer.paidDescription", { price })
+                : t(canOfferFree ? "main.offer.freeDescriptionUnavailable" : "main.pricing.unavailable")}</p>
             </div>
             <button className={s.action} onClick={() => files.length ? setPanel("upload") : input.current?.click()}>
-              <Icon name="plus"/>{files.length ? "Wybrano " + photoCount(files.length) : "Wybierz zdjęcia"}
+              <Icon name="plus"/>{files.length ? t("photos.selection.selected", { photos: photoCount(files.length) }) : t("photos.actions.choose")}
             </button>
           </div>
         </main> : <main className={s.results}>
-          <div className={s.resultsTitle}><h1>Zdjęcia<em>.</em></h1></div>
+          <div className={s.resultsTitle}><h1><AccentText text={t("jobs.details.title")}/></h1></div>
           <section className={s.jobProgress}>
-            <p role="status">{!job ? jobsError || "Nie znaleziono zadania." : finished ? "Nie udało się przygotować zdjęć z tego zadania." : "Przesyłanie zdjęć do tego zadania nie zostało zakończone."}</p>
+            <p role="status">{!job ? jobsError || t("jobs.details.notFound") : finished ? t("jobs.details.failed") : t("jobs.details.incompleteUpload")}</p>
             {openHistory}
           </section>
         </main>}
       <footer className={s.footer}>
-        <span title={buildLabel}>© 2026 Relvo</span>
+        <span title={buildLabel}>{t("common.footer.copyright")}</span>
         {(["terms", "privacy", "cookies", "contact"] as const).map((id) =>
           <button key={id} onClick={() => setPanel(id)}>{titles[id]}</button>)}
       </footer>
-      {drag && <div className={s.dropZone}>Upuść do {MAX_PHOTOS_PER_JOB} zdjęć</div>}
+      {drag && <div className={s.dropZone}>{t("upload.dropZone.label", { count: MAX_PHOTOS_PER_JOB })}</div>}
       {visiblePanel && <Modal key={visiblePanel} title={titles[visiblePanel]} close={closePanel} dismissible={!submitting}>
-        {panel === "menu" && <nav className={s.menuList}>{nav}{!history && !jobId && !data?.jobs.length && <Link href="/moje-zdjecia">Moje zdjęcia</Link>}</nav>}
+        {panel === "menu" && <nav className={s.menuList}>{nav}{!history && !jobId && !data?.jobs.length && <Link href="/moje-zdjecia">{t("history.navigation.label")}</Link>}</nav>}
         {panel === "how" && <>
           <ol>
-            <li>Wybierz od 1 do 10 zdjęć z telefonu lub komputera.</li>
-            <li>Przesuń suwak, żeby porównać efekt z oryginałem.</li>
-            <li>Zaznacz tylko te zdjęcia, które chcesz pobrać.</li>
+            <li>{t("main.how.upload", { count: MAX_PHOTOS_PER_JOB })}</li>
+            <li>{t("main.how.compare")}</li>
+            <li>{t("main.how.select")}</li>
           </ol>
-          <button className={s.textButton} onClick={() => setPanel("trueview")}><Icon name="shield"/> Jak działa TrueView?</button>
+          <button className={s.textButton} onClick={() => setPanel("trueview")}><Icon name="shield"/> {t("main.how.trueView")}</button>
           {hero && <button className={s.action} onClick={() => { setSample(exampleGallery()); setPanel(null); }}>
-            Zobacz przykładową galerię <Icon name="right"/>
+            {t("main.how.example")} <Icon name="right"/>
           </button>}
         </>}
         {panel === "pricing" && <>
-          <h3>Pierwsze zdjęcie gratis</h3>
-          <p>Przy pierwszym zamówieniu sam wybierasz bezpłatne zdjęcie. {price && <>Każde kolejne kosztuje {price}. </>}Bez abonamentu.</p>
-          {unitAmount === null ? <p>Cena jest chwilowo niedostępna.</p>
-            : <p>Przykład dla nowego użytkownika<br/>3 wybrane zdjęcia = 1 gratis + 2 × {price} = {formatPrice(2 * unitAmount)}.</p>}
-          <button className={s.action} onClick={() => setPanel(null)}>Rozumiem</button>
+          <h3>{t("main.offer.freeTitle")}</h3>
+          <p>{price ? t("main.pricing.description", { price }) : t("main.pricing.descriptionUnavailable")}</p>
+          {unitAmount === null ? <p>{t("main.pricing.unavailable")}</p>
+            : <p>{t("main.pricing.exampleTitle")}<br/>{t("main.pricing.example", { price: formatPrice(unitAmount), total: formatPrice(2 * unitAmount) })}</p>}
+          <button className={s.action} onClick={() => setPanel(null)}>{t("main.pricing.dismiss")}</button>
         </>}
         {panel === "trueview" && <>
-          <p>Poprawiamy światło, kolor i perspektywę. Usuwamy luźne przedmioty i odpady po remoncie.</p>
-          <p>Naszą zasadą jest zachowanie układu pomieszczeń, materiałów, widocznych usterek i etapu prac. Przed publikacją porównaj efekt z oryginałem.</p>
-          <button className={s.action} onClick={() => setPanel(null)}>Wróć do zdjęć</button>
+          <p>{t("main.trueView.changes")}</p>
+          <p>{t("main.trueView.promise")}</p>
+          <button className={s.action} onClick={() => setPanel(null)}>{t("photos.actions.back")}</button>
         </>}
         {panel === "upload" && <>
           <div className={s.uploadGrid}>
             {files.map(({ file, url }) => <div key={url}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={url} alt={file.name}/>
-              <button aria-label={"Usuń " + file.name} onClick={() => {
+              <button aria-label={t("upload.actions.removePhoto", { name: file.name })} onClick={() => {
                 URL.revokeObjectURL(url); urls.current.delete(url);
                 setFiles(files.filter((file) => file.url !== url)); setError("");
               }}><Icon name="close"/></button>
             </div>)}
           </div>
           <div className={s.row}>
-            <b>{files.length} / {MAX_PHOTOS_PER_JOB}</b>
-            {files.length < MAX_PHOTOS_PER_JOB && <button className={s.textButton} onClick={() => input.current?.click()}><Icon name="plus"/> Dodaj zdjęcia</button>}
+            <b>{t("common.progress.fraction", { current: files.length, total: MAX_PHOTOS_PER_JOB })}</b>
+            {files.length < MAX_PHOTOS_PER_JOB && <button className={s.textButton} onClick={() => input.current?.click()}><Icon name="plus"/> {t("upload.dialog.title")}</button>}
           </div>
           {error && <p role="alert">{error}</p>}
           <details className={s.options}>
-            <summary>Opcje i dodatkowe wskazówki</summary>
-            <label><input type="checkbox" checked={removeDebris} onChange={(event) => setRemoveDebris(event.target.checked)}/> Usuń bałagan i odpady</label>
-            <label><input type="checkbox" disabled/> Popraw światło i kolory (wkrótce)</label>
-            <label><input type="checkbox" disabled/> Wyprostuj perspektywę (wkrótce)</label>
-            <textarea maxLength={1000} rows={3} aria-label="Dodatkowe wskazówki" placeholder="Np. zostaw meble na tarasie"
+            <summary>{t("upload.options.title")}</summary>
+            <label><input type="checkbox" checked={removeDebris} onChange={(event) => setRemoveDebris(event.target.checked)}/> {t("upload.options.removeDebris")}</label>
+            <label><input type="checkbox" disabled/> {t("upload.options.adjustColors")}</label>
+            <label><input type="checkbox" disabled/> {t("upload.options.fixPerspective")}</label>
+            <textarea maxLength={1000} rows={3} aria-label={t("upload.options.instructionsLabel")} placeholder={t("upload.options.instructionsPlaceholder")}
               value={instructions} onChange={(event) => setInstructions(event.target.value)}/>
           </details>
-          <p className={s.hint}>Oryginały pozostaną bez zmian. Wybierzesz zdjęcia po obejrzeniu podglądów.</p>
-          <button className={s.action} disabled={!files.length} onClick={() => void processPhotos()}>Przygotuj zdjęcia <Icon name="right"/></button>
+          <p className={s.hint}>{t("upload.options.hint")}</p>
+          <button className={s.action} disabled={!files.length} onClick={() => void processPhotos()}>{t("upload.actions.process")} <Icon name="right"/></button>
         </>}
         {visiblePanel === "wait" && (submitting ? <>
-          <progress aria-label="Postęp przesyłania" max={files.length || 1} value={uploaded}/>
-          <p role="status">Przesłane zdjęcia: {uploaded} z {files.length}</p>
+          <progress aria-label={t("processing.progress.uploadLabel")} max={files.length || 1} value={uploaded}/>
+          <p role="status">{t("processing.progress.uploaded", { uploaded, total: files.length })}</p>
         </> : <>
-          <progress aria-label="Postęp obróbki" max={job?.totalPhotos || 1} value={(job?.completedPhotos ?? 0) + (job?.failedPhotos ?? 0)}/>
-          <p role="status">{job ? `Gotowe zdjęcia: ${job.completedPhotos} z ${job.totalPhotos}` : "Wczytujemy zadanie…"}</p>
+          <progress aria-label={t("processing.progress.editLabel")} max={job?.totalPhotos || 1} value={(job?.completedPhotos ?? 0) + (job?.failedPhotos ?? 0)}/>
+          <p role="status">{job ? t("processing.progress.completed", { completed: job.completedPhotos, total: job.totalPhotos }) : t("processing.status.loading")}</p>
           {jobsError && <p role="alert">{jobsError}</p>}
-          <Link className={s.secondary} href="/moje-zdjecia">Zobacz później</Link>
+          <Link className={s.secondary} href="/moje-zdjecia">{t("processing.actions.viewLater")}</Link>
         </>)}
         {panel === "login" && <>
-          {data?.auth.enabled ? <a className={s.action} href="/api/auth/login">Kontynuuj z Google</a>
-            : <p>Logowanie jest niedostępne w tej wersji. Możesz wypróbować Relvo bez konta.</p>}
+          {data?.auth.enabled ? <a className={s.action} href="/api/auth/login">{t("auth.signIn.google")}</a>
+            : <p>{t("auth.signIn.unavailable")}</p>}
           {openHistory}
         </>}
-        {panel === "contact" && <p>W tej wersji demonstracyjnej kontakt z obsługą jest wyłączony.</p>}
-        {panel === "terms" && <p>Podgląd interfejsu. Przed uruchomieniem sprzedaży pojawi się tu regulamin usługi.</p>}
-        {panel === "privacy" && <p>Polityka prywatności jest niedostępna.</p>}
-        {panel === "cookies" && <p>Ustawienia są niedostępne.</p>}
+        {panel === "contact" && <p>{t("legal.contact.description")}</p>}
+        {panel === "terms" && <p>{t("legal.terms.description")}</p>}
+        {panel === "privacy" && <p>{t("legal.privacy.description")}</p>}
+        {panel === "cookies" && <p>{t("legal.cookies.description")}</p>}
       </Modal>}
     </div>
   );

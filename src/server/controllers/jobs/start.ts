@@ -1,3 +1,4 @@
+import { t } from "@/shared/i18n";
 import { isAIProcessingEnabled } from "@/server/config/feature-flags";
 import {
   getJobForOwner,
@@ -23,7 +24,7 @@ export async function startJobProcessing(
   const result = await getJobForOwner(jobId, owner);
 
   if (!result) {
-    return Response.json({ message: "Job not found" }, { status: 404 });
+    return Response.json({ message: t("api.jobs.details.notFound") }, { status: 404 });
   }
 
   const { job, photos } = result;
@@ -32,7 +33,7 @@ export async function startJobProcessing(
     photos.some((photo) => photo.status !== PHOTO_STATUSES.DRAFT)
   ) {
     return Response.json(
-      { message: "This job is not ready to start" },
+      { message: t("api.jobs.start.notReady") },
       { status: 409 },
     );
   }

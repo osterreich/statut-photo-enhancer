@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
+import { locale, t } from "@/shared/i18n";
 import "@/client/globals.css";
 
 export const metadata: Metadata = {
-  title: "Relvo — Zdjęcia nieruchomości",
-  description: "Przygotuj zdjęcia do ogłoszenia. Zobacz efekt i wybierz te, które chcesz pobrać.",
+  title: t("common.metadata.title"),
+  description: t("common.metadata.description"),
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
-  return <html lang="pl"><body>{children}</body></html>;
+  return <html lang={locale}><body>{children}</body></html>;
 }

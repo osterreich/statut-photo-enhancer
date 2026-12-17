@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { t } from "@/shared/i18n";
 import s from "./Relvo.module.css";
 import { Icon } from "./Icon";
 
@@ -9,7 +10,7 @@ type Props = {
   title?: string;
 };
 
-export default function Comparison({ before, after, hero = false, title = "Wnętrze" }: Props) {
+export default function Comparison({ before, after, hero = false, title = t("comparison.image.defaultTitle") }: Props) {
   const initialSplit = hero ? 53 : 45;
   const [split, setSplit] = useState(initialSplit);
   const [failed, setFailed] = useState(false);
@@ -126,20 +127,20 @@ export default function Comparison({ before, after, hero = false, title = "Wnęt
     <div className={hero ? s.scene : s.compare} style={position}>
       {/* Blob URLs and signed image URLs should bypass the Next.js image proxy. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img ref={edited} src={after} alt={title + " po obróbce"} onError={() => setFailed(true)} />
+      <img ref={edited} src={after} alt={t("comparison.image.after", { title })} onError={() => setFailed(true)} />
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img ref={original} src={before} alt={title + " przed obróbką"} onError={() => setFailed(true)} />
-      {failed ? <span className={s.mediaError}>Nie udało się wczytać podglądu.</span> : <>
+      <img ref={original} src={before} alt={t("comparison.image.before", { title })} onError={() => setFailed(true)} />
+      {failed ? <span className={s.mediaError}>{t("comparison.image.error")}</span> : <>
         <div className={s.line} aria-hidden="true">
           <div className={s.handle}>
-            {split > 22 && <span className={s.before}>Przed</span>}
+            {split > 22 && <span className={s.before}>{t("comparison.slider.before")}</span>}
             <Icon name="slide" />
-            {split < 78 && <span className={s.after}>Po</span>}
+            {split < 78 && <span className={s.after}>{t("comparison.slider.after")}</span>}
           </div>
         </div>
         <input ref={range} type="range" min="0" max="100" step="1" value={Math.round(split)}
-          aria-label="Porównaj zdjęcia przed i po"
-          aria-valuetext={Math.round(split) + "% oryginału"}
+          aria-label={t("comparison.slider.label")}
+          aria-valuetext={t("comparison.slider.value", { percent: Math.round(split) })}
           onPointerDown={takeControl} onFocus={takeControl}
           onChange={event => { takeControl(); updateSplit(Number(event.target.value)); }} />
       </>}

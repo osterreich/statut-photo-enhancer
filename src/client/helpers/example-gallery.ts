@@ -1,7 +1,14 @@
+import { t } from "@/shared/i18n";
 import type { Batch } from "@/client/types/gallery";
 
 export function exampleGallery(): Batch {
-  const rooms = ["Salon", "Korytarz", "Łazienka", "Taras", "Sypialnia"];
+  const rooms = [
+    t("gallery.example.livingRoom"),
+    t("gallery.example.hallway"),
+    t("gallery.example.bathroom"),
+    t("gallery.example.terrace"),
+    t("gallery.example.bedroom"),
+  ];
   return {
     id: "examples",
     freeAvailable: true,

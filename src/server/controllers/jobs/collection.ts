@@ -1,3 +1,4 @@
+import { t } from "@/shared/i18n";
 import { randomUUID } from "node:crypto";
 
 import { cognito } from "@/server/services/cognito";
@@ -135,7 +136,7 @@ export async function listJobs() {
     logger.error("JOB", "Jobs listing failed", { error });
 
     return Response.json(
-      { message: "The jobs could not be loaded" },
+      { message: t("api.jobs.load.error") },
       { status: 500 },
     );
   }
@@ -153,7 +154,7 @@ export async function createUploadJob(request: Request) {
     try {
       payload = (await request.json()) as CreateJobRequest;
     } catch {
-      return Response.json({ message: "Invalid JSON body" }, { status: 400 });
+      return Response.json({ message: t("api.jobs.create.invalidBody") }, { status: 400 });
     }
 
     if (
@@ -163,7 +164,7 @@ export async function createUploadJob(request: Request) {
       payload.photos.length === 0
     ) {
       return Response.json(
-        { message: "At least one photo is required" },
+        { message: t("api.jobs.create.noPhotos") },
         { status: 400 },
       );
     }
@@ -171,7 +172,7 @@ export async function createUploadJob(request: Request) {
     if (payload.photos.length > MAX_PHOTOS_PER_JOB) {
       return Response.json(
         {
-          message: `A job can contain at most ${MAX_PHOTOS_PER_JOB} photos`,
+          message: t("api.jobs.create.tooManyPhotos", { count: MAX_PHOTOS_PER_JOB }),
         },
         { status: 400 },
       );
@@ -187,7 +188,7 @@ export async function createUploadJob(request: Request) {
     if (additionalPrompt.length > MAX_ADDITIONAL_PROMPT_LENGTH) {
       return Response.json(
         {
-          message: `Additional instructions must be ${MAX_ADDITIONAL_PROMPT_LENGTH} characters or fewer`,
+          message: t("api.jobs.create.instructionsTooLong", { length: MAX_ADDITIONAL_PROMPT_LENGTH }),
         },
         { status: 400 },
       );
@@ -195,7 +196,7 @@ export async function createUploadJob(request: Request) {
 
     const photos = payload.photos.map((value, index) => {
       if (!isPhotoRequest(value)) {
-        throw new JobRequestError(`Invalid photo at index ${index}`);
+        throw new JobRequestError(t("api.jobs.create.invalidPhoto", { index }));
       }
 
       const fileName =
@@ -208,17 +209,17 @@ export async function createUploadJob(request: Request) {
 
       if (!fileName || !ALLOWED_IMAGE_TYPES.includes(contentType)) {
         throw new JobRequestError(
-          `Photo ${index + 1} has an unsupported format`,
+          t("api.jobs.create.unsupportedFormat", { index: index + 1 }),
         );
       }
 
       if (!Number.isSafeInteger(size) || size <= 0) {
-        throw new JobRequestError(`Photo ${index + 1} is empty`);
+        throw new JobRequestError(t("api.jobs.create.emptyPhoto", { index: index + 1 }));
       }
 
       if (size > MAX_UPLOAD_SIZE_BYTES) {
         throw new JobRequestError(
-          `Photo ${index + 1} must be ${config.maxUploadSizeBytes / 1024 / 1024} MB or smaller`,
+          t("api.jobs.create.photoTooLarge", { index: index + 1, size: config.maxUploadSizeBytes / 1024 / 1024 }),
         );
       }
 
@@ -286,7 +287,7 @@ export async function createUploadJob(request: Request) {
     logger.error("JOB", "Job creation failed", { error });
 
     return Response.json(
-      { message: "The job could not be created" },
+      { message: t("api.jobs.create.error") },
       { status: 500 },
     );
   }

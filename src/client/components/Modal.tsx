@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
+import { t } from "@/shared/i18n";
 import s from "./Relvo.module.css";
 import { Icon } from "./Icon";
 
@@ -20,7 +21,7 @@ export default function Modal({ title, children, close, large = false, dismissib
       <div className={s.inside}>
         <div className={s.modalTitle}>
           <h2>{title}</h2>
-          {dismissible && <button type="button" className={s.round} onClick={close} aria-label="Zamknij"><Icon name="close"/></button>}
+          {dismissible && <button type="button" className={s.round} onClick={close} aria-label={t("common.dialog.close")}><Icon name="close"/></button>}
         </div>
         {children}
       </div>

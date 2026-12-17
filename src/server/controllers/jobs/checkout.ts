@@ -1,3 +1,4 @@
+import { t } from "@/shared/i18n";
 import { randomUUID } from "node:crypto";
 import { after } from "next/server";
 
@@ -56,10 +57,10 @@ async function openCheckout(order: OrderRecord, productId?: string) {
   }
   if (session.status === "expired") {
     await finishOrder(order, ORDER_STATUSES.EXPIRED, session);
-    return error("Sesja płatności wygasła. Spróbuj ponownie.");
+    return error(t("gallery.payment.sessionExpired"));
   }
   if (session.status === "open" && session.url) return Response.json({ checkoutUrl: session.url });
-  return error("Czekamy na potwierdzenie płatności.");
+  return error(t("gallery.payment.pending"));
 }
 
 export async function checkoutJob(request: Request, { params }: { params: Promise<{ jobId: string }> }) {
@@ -67,40 +68,40 @@ export async function checkoutJob(request: Request, { params }: { params: Promis
   const owner = await getRequestIdentity();
   const existing = await getOrderForJob(jobId);
   const result = await getJobForOwner(jobId, owner);
-  if (!result) return error("Nie znaleziono zadania.", 404);
+  if (!result) return error(t("jobs.details.notFound"), 404);
 
   const body: { photoIds?: unknown; total?: unknown } | null = await request.json().catch(() => null);
   const { photoIds, total } = body ?? {};
   if (photoIds !== undefined && (!Array.isArray(photoIds) || !photoIds.length || photoIds.length > MAX_PHOTOS_PER_JOB ||
     photoIds.some((id) => typeof id !== "string") || new Set(photoIds).size !== photoIds.length)) {
-    return error("Wybierz prawidłowe zdjęcia.", 400);
+    return error(t("gallery.order.invalidSelection"), 400);
   }
   const selected = photoIds as string[] | undefined;
   const { photos } = result;
   const ready = photos.filter(({ status, resultKey }) => status === PHOTO_STATUSES.COMPLETED && resultKey);
-  if (!canDeleteJobPhotos(photos)) return error("Wybrane zdjęcia nie są gotowe do pobrania.");
+  if (!canDeleteJobPhotos(photos)) return error(t("gallery.order.photosNotReady"));
 
   if (existing) {
     const confirmed = ready.map(({ photoId }) => photoId);
     if (selected && (selected.length !== confirmed.length || !selected.every((id) => confirmed.includes(id)))) {
-      return error("Wybór zdjęć został już potwierdzony.");
+      return error(t("gallery.order.selectionConfirmed"));
     }
     if (existing.status === ORDER_STATUSES.PAID) return Response.json(READY);
     if (existing.status === ORDER_STATUSES.PENDING) return openCheckout(existing);
     const attemptId = randomUUID();
-    if (!await restartOrder(existing, attemptId)) return error("Zamówienie zostało zaktualizowane. Spróbuj ponownie.");
+    if (!await restartOrder(existing, attemptId)) return error(t("gallery.order.updated"));
     return openCheckout({ ...existing, orderId: attemptId, status: ORDER_STATUSES.PENDING, stripeCheckoutSessionId: undefined });
   }
 
   if (!selected?.every((id) => ready.some(({ photoId }) => photoId === id))) {
-    return error("Wybierz zdjęcia gotowe do pobrania.", 400);
+    return error(t("gallery.order.selectReady"), 400);
   }
   const { available: useFreePhoto } = await getFreePhoto(owner);
   const quantity = selected.length - Number(useFreePhoto);
   const price = quantity > 0 ? await getPhotoPrice() : null;
-  if (quantity > 0 && !price) return error("Cena jest chwilowo niedostępna. Spróbuj ponownie później.", 503);
+  if (quantity > 0 && !price) return error(t("gallery.order.priceUnavailable"), 503);
   const amount = quantity * (price?.unitAmount ?? 0);
-  if (total !== amount) return error("Cena uległa zmianie. Odśwież stronę i sprawdź podsumowanie.");
+  if (total !== amount) return error(t("gallery.order.priceChanged"));
 
   const now = new Date();
   const timestamp = now.toISOString();
@@ -112,7 +113,7 @@ export async function checkoutJob(request: Request, { params }: { params: Promis
   };
   const discarded = photos.filter(({ photoId }) => !selected.includes(photoId));
   if (!await createOrder(order, discarded.map(({ photoId }) => photoId), useFreePhoto)) {
-    return error("Zadanie zostało zaktualizowane. Sprawdź zdjęcia i spróbuj ponownie.");
+    return error(t("gallery.order.jobUpdated"));
   }
   if (discarded.length) {
     after(async () => {
