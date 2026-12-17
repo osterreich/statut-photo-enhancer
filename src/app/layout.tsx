@@ -10,6 +10,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: t("common.metadata.title"),
     description: t("common.metadata.description"),
+    icons: { icon: "/relvo/favicon.png" },
   };
 }
 
