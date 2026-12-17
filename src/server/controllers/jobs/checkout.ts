@@ -1,4 +1,3 @@
-import { t } from "@/shared/i18n";
 import { randomUUID } from "node:crypto";
 import { after } from "next/server";
 
@@ -11,6 +10,7 @@ import { createOrder, finishOrder, getFreePhoto, getOrderForJob, restartOrder, s
 import { ORDER_STATUSES } from "@/shared/constants/order";
 import type { OrderRecord } from "@/shared/types/order";
 import { getRequestIdentity } from "@/server/services/session";
+import { getRequestTranslator } from "@/server/services/locale";
 import { getPhotoPrice, getStripeClient } from "@/server/services/stripe-client";
 import { getStripeConfig } from "@/server/config/stripe";
 import { MAX_PHOTOS_PER_JOB } from "@/shared/constants/upload";
@@ -55,15 +55,18 @@ async function openCheckout(order: OrderRecord, productId?: string) {
     await finishOrder(order, ORDER_STATUSES.PAID, session);
     return Response.json(READY);
   }
+  if (session.status === "open" && session.url) return Response.json({ checkoutUrl: session.url });
+
+  const t = await getRequestTranslator();
   if (session.status === "expired") {
     await finishOrder(order, ORDER_STATUSES.EXPIRED, session);
     return error(t("gallery.payment.sessionExpired"));
   }
-  if (session.status === "open" && session.url) return Response.json({ checkoutUrl: session.url });
   return error(t("gallery.payment.pending"));
 }
 
 export async function checkoutJob(request: Request, { params }: { params: Promise<{ jobId: string }> }) {
+  const t = await getRequestTranslator();
   const { jobId } = await params;
   const owner = await getRequestIdentity();
   const existing = await getOrderForJob(jobId);

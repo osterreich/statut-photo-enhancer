@@ -1,12 +1,22 @@
 import type { Metadata } from "next";
-import { locale, t } from "@/shared/i18n";
+import { Suspense, type ReactNode } from "react";
+import { LocaleProvider } from "@/client/components/LocaleProvider";
+import { getLocale, getRequestTranslator } from "@/server/services/locale";
+import { defaultLocale } from "@/shared/i18n";
 import "@/client/globals.css";
 
-export const metadata: Metadata = {
-  title: t("common.metadata.title"),
-  description: t("common.metadata.description"),
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getRequestTranslator();
+  return {
+    title: t("common.metadata.title"),
+    description: t("common.metadata.description"),
+  };
+}
+
+async function LocalizedContent({ children }: { children: ReactNode }) {
+  return <LocaleProvider locale={await getLocale()}>{children}</LocaleProvider>;
+}
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
-  return <html lang={locale}><body>{children}</body></html>;
+  return <html lang={defaultLocale}><body><Suspense><LocalizedContent>{children}</LocalizedContent></Suspense></body></html>;
 }

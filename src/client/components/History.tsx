@@ -1,28 +1,28 @@
 import Link from "next/link";
 import { useState } from "react";
-import { locale, t } from "@/shared/i18n";
+import { useLocale } from "./LocaleProvider";
 import AccentText from "./AccentText";
 import { Icon } from "./Icon";
 import type { Job, JobsResponse } from "@/client/services/jobs-api";
 import s from "./Relvo.module.css";
-
-const statusLabels: Record<string, string> = {
-  draft: t("history.status.draft"),
-  uploading: t("history.status.uploading"),
-  queued: t("history.status.queued"),
-  processing: t("history.status.processing"),
-  saving: t("history.status.saving"),
-  completed: t("history.status.completed"),
-  partially_failed: t("history.status.partiallyFailed"),
-};
 
 export default function History({ data, error, refresh }: {
   data: JobsResponse | null;
   error: string;
   refresh: () => Promise<void>;
 }) {
+  const { locale, t } = useLocale();
   const [deleting, setDeleting] = useState<string>();
   const [deleteError, setDeleteError] = useState("");
+  const statusLabels: Record<string, string> = {
+    draft: t("history.status.draft"),
+    uploading: t("history.status.uploading"),
+    queued: t("history.status.queued"),
+    processing: t("history.status.processing"),
+    saving: t("history.status.saving"),
+    completed: t("history.status.completed"),
+    partially_failed: t("history.status.partiallyFailed"),
+  };
 
   async function deleteJob(job: Job) {
     if (!window.confirm(t("history.delete.confirm"))) return;

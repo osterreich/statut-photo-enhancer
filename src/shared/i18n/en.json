@@ -26,6 +26,7 @@
   "common.build.local": "v{version} · local · {commit}",
   "common.dialog.close": "Close",
   "common.footer.copyright": "© 2026 Relvo",
+  "common.language.label": "Language",
   "common.metadata.description": "Enhance photos for your property listing. Preview the results and choose which photos to download.",
   "common.metadata.title": "Relvo — Real estate photos",
   "common.navigation.home": "Relvo — Home",

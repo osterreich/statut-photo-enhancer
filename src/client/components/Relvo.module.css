@@ -46,10 +46,15 @@
 .header {height:var(--navH);flex:none}
 .header .logo {font-size:clamp(40px,4.1vw,76px);letter-spacing:-.079em;font-weight:840;line-height:1;padding-bottom:.11em}
 .logo em {letter-spacing:0}
-.nav,.menuList {display:flex;align-items:center;gap:3vw;font-weight:650;font-size:clamp(16px,1.35vw,22px)}
+.headerActions,.nav,.menuList {display:flex;align-items:center;gap:3vw;font-weight:650;font-size:clamp(16px,1.35vw,22px)}
 .login :is(button,a) {display:block;border:1.6px solid currentColor;border-radius:4em;padding:.52em 1.15em}
 .nav :is(a,button):hover,.footer :is(a,button):hover,.menuList button:hover {opacity:.76}
 .header .menu {display:none}
+.language {
+  background:transparent;color:inherit;border:0;
+  min-height:44px;padding:0;font:inherit;letter-spacing:inherit;cursor:pointer
+}
+.language option {color:#141412;background:var(--paper)}
 .footer {font-weight:550;min-height:var(--footerH);gap:clamp(18px,2.4vw,48px);font-size:clamp(13px,1vw,17px)}
 .footer span {margin-right:auto}
 .footer button,.footer a {padding-block:10px}

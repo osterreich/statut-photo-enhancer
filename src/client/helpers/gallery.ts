@@ -1,4 +1,4 @@
-import { locale, t } from "@/shared/i18n";
+import { getTranslator, type Locale } from "@/shared/i18n";
 import type { Batch } from "@/client/types/gallery";
 
 export function calculate(ids: string[], batch: Batch, unitAmount: number | null) {
@@ -7,18 +7,15 @@ export function calculate(ids: string[], batch: Batch, unitAmount: number | null
   return { freeId, charged, total: charged === 0 ? 0 : unitAmount === null ? null : charged * unitAmount };
 }
 
-const priceFormatter = new Intl.NumberFormat(locale, { style: "currency", currency: "PLN", minimumFractionDigits: 0 });
-
-export function formatPrice(amount: number) {
+export function formatPrice(amount: number, locale: Locale) {
+  const priceFormatter = new Intl.NumberFormat(locale, { style: "currency", currency: "PLN", minimumFractionDigits: 0 });
   return priceFormatter.format(amount / 100);
 }
 
-const photoPluralRules = new Intl.PluralRules(locale);
-
-export function photoCount(count: number) {
-  const category = photoPluralRules.select(count);
+export function photoCount(count: number, locale: Locale) {
+  const category = new Intl.PluralRules(locale).select(count);
   const key = category === "one" ? "photos.count.one" : category === "few" ? "photos.count.few" : "photos.count.other";
-  return t(key, { count });
+  return getTranslator(locale)(key, { count });
 }
 
 export function toggle(ids: string[], id: string) {

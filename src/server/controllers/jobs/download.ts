@@ -1,4 +1,4 @@
-import { t } from "@/shared/i18n";
+import { getRequestTranslator } from "@/server/services/locale";
 import { getOrderForJob } from "@/server/repositories/order";
 import { ORDER_STATUSES } from "@/shared/constants/order";
 import { getJobForOwner } from "@/server/repositories/job";
@@ -8,6 +8,7 @@ import { createS3DownloadUrl } from "@/server/services/s3-storage";
 import { getRequestIdentity } from "@/server/services/session";
 
 export async function downloadJob(_request: Request, { params }: { params: Promise<{ jobId: string }> }) {
+  const t = await getRequestTranslator();
   const { jobId } = await params;
   const owner = await getRequestIdentity();
   // A paid order must be read before the photos it made final.

@@ -2,14 +2,16 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition, type DragEvent } from "react";
 import { ALLOWED_IMAGE_TYPES, MAX_PHOTOS_PER_JOB, MAX_UPLOAD_SIZE_BYTES, MAX_UPLOAD_SIZE_MB } from "@/shared/constants/upload";
-import { t } from "@/shared/i18n";
+import { languageNames } from "@/shared/i18n";
+import { changeLocale } from "@/server/actions/change-locale";
 import AccentText from "./AccentText";
 import Comparison from "./Comparison";
 import Gallery from "./Gallery";
 import History from "./History";
 import { Icon } from "./Icon";
+import { useLocale } from "./LocaleProvider";
 import Modal from "./Modal";
 import { exampleGallery } from "@/client/helpers/example-gallery";
 import { fetchJobs, isFinished, submitPhotos, type JobsResponse } from "@/client/services/jobs-api";
@@ -17,13 +19,13 @@ import { formatPrice, photoCount } from "@/client/helpers/gallery";
 import type { Batch } from "@/client/types/gallery";
 import s from "./Relvo.module.css";
 
-const titles = {
-  how: t("main.how.title"), pricing: t("main.pricing.title"), menu: t("main.menu.title"), login: t("auth.signIn.title"),
-  terms: t("legal.terms.title"), privacy: t("legal.privacy.title"), cookies: t("legal.cookies.title"),
-  contact: t("legal.contact.title"), upload: t("upload.dialog.title"), trueview: t("main.trueView.title"), wait: t("processing.dialog.title"),
-};
+const panelTitles = {
+  how: "main.how.title", pricing: "main.pricing.title", menu: "main.menu.title", login: "auth.signIn.title",
+  terms: "legal.terms.title", privacy: "legal.privacy.title", cookies: "legal.cookies.title",
+  contact: "legal.contact.title", upload: "upload.dialog.title", trueview: "main.trueView.title", wait: "processing.dialog.title",
+} as const;
 
-type Panel = keyof typeof titles;
+type Panel = keyof typeof panelTitles;
 type Entry = { file: File; url: string };
 
 export default function Relvo({ history = false, initialJobId, payment, buildLabel, signInFailed, unitAmount }: {
@@ -35,9 +37,11 @@ export default function Relvo({ history = false, initialJobId, payment, buildLab
   unitAmount: number | null;
 }) {
   const router = useRouter();
+  const { locale, t } = useLocale();
+  const [changingLanguage, startLanguageChange] = useTransition();
   const [panel, setPanel] = useState<Panel | null>(null);
   const [jobId, setJobId] = useState(initialJobId);
-  const [sample, setSample] = useState<Batch | null>(null);
+  const [sample, setSample] = useState(false);
   const [files, setFiles] = useState<Entry[]>([]);
   const [instructions, setInstructions] = useState("");
   const [removeDebris, setRemoveDebris] = useState(false);
@@ -62,7 +66,7 @@ export default function Relvo({ history = false, initialJobId, payment, buildLab
     } catch (error) {
       if (id === requestId.current) setJobsError(error instanceof Error ? error.message : t("jobs.load.error"));
     }
-  }, []);
+  }, [t]);
 
   const job = data?.jobs.find((item) => item.jobId === jobId);
   const finished = job && isFinished(job);
@@ -82,13 +86,13 @@ export default function Relvo({ history = false, initialJobId, payment, buildLab
     return () => { previews.forEach((url) => URL.revokeObjectURL(url)); };
   }, []);
 
-  const batch: Batch | null = sample ?? (finished && job.completedPhotos > 0 ? {
+  const batch: Batch | null = sample ? exampleGallery(locale) : finished && job.completedPhotos > 0 ? {
     id: job.jobId,
     photos: job.photos.flatMap(({ photoId, originalUrl, previewUrl }, index) => originalUrl
       ? [{ id: photoId, before: originalUrl, after: previewUrl, name: t("photos.item.name", { index: index + 1 }) }] : []),
     freeAvailable: data?.freeAvailable ?? false,
     checkout: job.checkout,
-  } : null);
+  } : null;
   const hero = !history && !batch && (!jobId || Boolean(waiting));
   const visiblePanel = panel ?? (hero && waiting ? "wait" : null);
 
@@ -114,7 +118,7 @@ export default function Relvo({ history = false, initialJobId, payment, buildLab
     clearFiles();
     setInstructions("");
     setRemoveDebris(false);
-    setSample(null);
+    setSample(false);
     setJobId(undefined);
     setPanel(null);
     setError("");
@@ -178,20 +182,20 @@ export default function Relvo({ history = false, initialJobId, payment, buildLab
   }
 
   const nav = <>
-    <button onClick={() => setPanel("how")}>{titles.how}</button>
-    <button onClick={() => setPanel("pricing")}>{titles.pricing}</button>
+    <button onClick={() => setPanel("how")}>{t(panelTitles.how)}</button>
+    <button onClick={() => setPanel("pricing")}>{t(panelTitles.pricing)}</button>
     {(history || jobId || data?.jobs.length) ? <Link href="/moje-zdjecia">{t("history.navigation.label")}</Link> : null}
     <div className={s.login}>
       {data?.auth.signedIn ? <form method="post" action="/api/auth/logout"><button type="submit">{t("auth.signOut.action")}</button></form>
-        : <button onClick={() => setPanel("login")}>{titles.login}</button>}
+        : <button onClick={() => setPanel("login")}>{t(panelTitles.login)}</button>}
     </div>
   </>;
   const canOfferFree = data?.freeAvailable ?? true;
-  const price = unitAmount === null ? null : formatPrice(unitAmount);
+  const price = unitAmount === null ? null : formatPrice(unitAmount, locale);
   const openHistory = <Link className={s.secondary} href="/moje-zdjecia">{t("history.navigation.label")} <Icon name="right"/></Link>;
 
   return (
-    <div className={s.app} data-home={hero}
+    <div className={s.app} lang={locale} data-home={hero}
       onDragOver={event => {
         if (!event.dataTransfer.types.includes("Files")) return;
         event.preventDefault();
@@ -205,8 +209,17 @@ export default function Relvo({ history = false, initialJobId, payment, buildLab
         }}/>
       <header className={s.header}>
         <button className={s.logo} aria-label={t("common.navigation.home")} onClick={reset}><AccentText text={t("common.brand.wordmark")}/></button>
-        <nav className={s.nav}>{nav}</nav>
-        <button className={s.menu} aria-label={t("main.menu.title")} onClick={() => setPanel("menu")}><Icon name="menu"/></button>
+        <div className={s.headerActions}>
+          <nav className={s.nav}>{nav}</nav>
+          <select className={s.language} aria-label={t("common.language.label")} value={locale} disabled={changingLanguage}
+            onChange={(event) => {
+              const value = event.currentTarget.value;
+              startLanguageChange(() => changeLocale(value));
+            }}>
+            {Object.entries(languageNames).map(([code, name]) => <option key={code} value={code} lang={code}>{name}</option>)}
+          </select>
+          <button className={s.menu} aria-label={t("main.menu.title")} onClick={() => setPanel("menu")}><Icon name="menu"/></button>
+        </div>
       </header>
       {batch && batch.photos.length > 0 ? <Gallery key={batch.id} batch={batch} reset={reset}
         refresh={refresh} unitAmount={unitAmount} payment={jobId === initialJobId ? payment : undefined}/> : history ?
@@ -231,7 +244,7 @@ export default function Relvo({ history = false, initialJobId, payment, buildLab
                 : t(canOfferFree ? "main.offer.freeDescriptionUnavailable" : "main.pricing.unavailable")}</p>
             </div>
             <button className={s.action} onClick={() => files.length ? setPanel("upload") : input.current?.click()}>
-              <Icon name="plus"/>{files.length ? t("photos.selection.selected", { photos: photoCount(files.length) }) : t("photos.actions.choose")}
+              <Icon name="plus"/>{files.length ? t("photos.selection.selected", { photos: photoCount(files.length, locale) }) : t("photos.actions.choose")}
             </button>
           </div>
         </main> : <main className={s.results}>
@@ -244,10 +257,10 @@ export default function Relvo({ history = false, initialJobId, payment, buildLab
       <footer className={s.footer}>
         <span title={buildLabel}>{t("common.footer.copyright")}</span>
         {(["terms", "privacy", "cookies", "contact"] as const).map((id) =>
-          <button key={id} onClick={() => setPanel(id)}>{titles[id]}</button>)}
+          <button key={id} onClick={() => setPanel(id)}>{t(panelTitles[id])}</button>)}
       </footer>
       {drag && <div className={s.dropZone}>{t("upload.dropZone.label", { count: MAX_PHOTOS_PER_JOB })}</div>}
-      {visiblePanel && <Modal key={visiblePanel} title={titles[visiblePanel]} close={closePanel} dismissible={!submitting}>
+      {visiblePanel && <Modal key={visiblePanel} title={t(panelTitles[visiblePanel])} close={closePanel} dismissible={!submitting}>
         {panel === "menu" && <nav className={s.menuList}>{nav}{!history && !jobId && !data?.jobs.length && <Link href="/moje-zdjecia">{t("history.navigation.label")}</Link>}</nav>}
         {panel === "how" && <>
           <ol>
@@ -256,7 +269,7 @@ export default function Relvo({ history = false, initialJobId, payment, buildLab
             <li>{t("main.how.select")}</li>
           </ol>
           <button className={s.textButton} onClick={() => setPanel("trueview")}><Icon name="shield"/> {t("main.how.trueView")}</button>
-          {hero && <button className={s.action} onClick={() => { setSample(exampleGallery()); setPanel(null); }}>
+          {hero && <button className={s.action} onClick={() => { setSample(true); setPanel(null); }}>
             {t("main.how.example")} <Icon name="right"/>
           </button>}
         </>}
@@ -264,7 +277,7 @@ export default function Relvo({ history = false, initialJobId, payment, buildLab
           <h3>{t("main.offer.freeTitle")}</h3>
           <p>{price ? t("main.pricing.description", { price }) : t("main.pricing.descriptionUnavailable")}</p>
           {unitAmount === null ? <p>{t("main.pricing.unavailable")}</p>
-            : <p>{t("main.pricing.exampleTitle")}<br/>{t("main.pricing.example", { price: formatPrice(unitAmount), total: formatPrice(2 * unitAmount) })}</p>}
+            : <p>{t("main.pricing.exampleTitle")}<br/>{t("main.pricing.example", { price: formatPrice(unitAmount, locale), total: formatPrice(2 * unitAmount, locale) })}</p>}
           <button className={s.action} onClick={() => setPanel(null)}>{t("main.pricing.dismiss")}</button>
         </>}
         {panel === "trueview" && <>

@@ -26,6 +26,7 @@
   "common.build.local": "v{version} · local · {commit}",
   "common.dialog.close": "Zamknij",
   "common.footer.copyright": "© 2026 Relvo",
+  "common.language.label": "Język",
   "common.metadata.description": "Przygotuj zdjęcia do ogłoszenia. Zobacz efekt i wybierz te, które chcesz pobrać.",
   "common.metadata.title": "Relvo — Zdjęcia nieruchomości",
   "common.navigation.home": "Relvo — strona główna",

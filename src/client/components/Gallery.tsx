@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { t } from "@/shared/i18n";
+import { useLocale } from "./LocaleProvider";
 import type { Batch } from "@/client/types/gallery";
 import { calculate, formatPrice, photoCount, toggle } from "@/client/helpers/gallery";
 import AccentText from "./AccentText";
@@ -17,6 +17,7 @@ export default function Gallery({ batch, reset, refresh, payment, unitAmount }: 
   payment?: "success" | "cancelled";
   unitAmount: number | null;
 }) {
+  const { locale, t } = useLocale();
   const { photos, checkout } = batch;
   const example = batch.id === "examples";
   const single = photos.length === 1;
@@ -31,13 +32,13 @@ export default function Gallery({ batch, reset, refresh, payment, unitAmount }: 
   const ids = checkout ? photos.map(({ id }) => id) : selection;
   const { total: selectionTotal, charged, freeId } = calculate(checkout ? [] : ids, batch, unitAmount);
   const total = checkout ? Math.round(checkout.total * 100) : selectionTotal;
-  const price = unitAmount === null ? null : formatPrice(unitAmount);
+  const price = unitAmount === null ? null : formatPrice(unitAmount, locale);
   const freePrice = freeId ? t("gallery.summary.free") : "";
   const chargedPrice = price && charged ? t("gallery.summary.charged", { count: charged, price }) : "";
   const breakdown = freePrice && chargedPrice
     ? t("gallery.summary.mixed", { freePrice, chargedPrice })
     : freePrice || chargedPrice;
-  const formattedTotal = total === null ? t("gallery.price.unavailable") : formatPrice(total);
+  const formattedTotal = total === null ? t("gallery.price.unavailable") : formatPrice(total, locale);
   const index = photos.findIndex((photo) => photo.id === focusedId);
   const focused = photos[index];
   const paid = checkout?.status === "paid";
@@ -133,7 +134,7 @@ export default function Gallery({ batch, reset, refresh, payment, unitAmount }: 
         </div>
         <div className={s.summary}>
           <div aria-live="polite">
-            <h2>{paid ? t("gallery.summary.downloadable", { photos: photoCount(ids.length) }) : ids.length ? t("photos.selection.selected", { photos: photoCount(ids.length) }) : batch.freeAvailable ? t("gallery.summary.selectFree") : t("photos.actions.choose")}</h2>
+            <h2>{paid ? t("gallery.summary.downloadable", { photos: photoCount(ids.length, locale) }) : ids.length ? t("photos.selection.selected", { photos: photoCount(ids.length, locale) }) : batch.freeAvailable ? t("gallery.summary.selectFree") : t("photos.actions.choose")}</h2>
             {!checkout && total !== null && <p>{ids.length ? breakdown : t("gallery.summary.selectedOnly")}</p>}
           </div>
           {!paid && <strong>{total === null ? formattedTotal : t("gallery.summary.total", { total: formattedTotal })}</strong>}
@@ -156,7 +157,7 @@ export default function Gallery({ batch, reset, refresh, payment, unitAmount }: 
       </Modal>}
       {confirm && !checkout && total !== null && <Modal title={example ? t("gallery.confirm.exampleTitle") : t("gallery.confirm.title")} close={() => setConfirm(false)}>
         <p>
-          {photoCount(ids.length)}
+          {photoCount(ids.length, locale)}
           {freePrice && t("gallery.confirm.breakdownItem", { item: freePrice })}
           {chargedPrice && t("gallery.confirm.breakdownItem", { item: chargedPrice })}
         </p>

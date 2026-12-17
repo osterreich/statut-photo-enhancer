@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { t } from "@/shared/i18n";
+import { useLocale } from "./LocaleProvider";
 import s from "./Relvo.module.css";
 import { Icon } from "./Icon";
 
@@ -10,7 +10,9 @@ type Props = {
   title?: string;
 };
 
-export default function Comparison({ before, after, hero = false, title = t("comparison.image.defaultTitle") }: Props) {
+export default function Comparison({ before, after, hero = false, title }: Props) {
+  const { t } = useLocale();
+  const imageTitle = title ?? t("comparison.image.defaultTitle");
   const initialSplit = hero ? 53 : 45;
   const [split, setSplit] = useState(initialSplit);
   const [failed, setFailed] = useState(false);
@@ -127,9 +129,9 @@ export default function Comparison({ before, after, hero = false, title = t("com
     <div className={hero ? s.scene : s.compare} style={position}>
       {/* Blob URLs and signed image URLs should bypass the Next.js image proxy. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img ref={edited} src={after} alt={t("comparison.image.after", { title })} onError={() => setFailed(true)} />
+      <img ref={edited} src={after} alt={t("comparison.image.after", { title: imageTitle })} onError={() => setFailed(true)} />
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img ref={original} src={before} alt={t("comparison.image.before", { title })} onError={() => setFailed(true)} />
+      <img ref={original} src={before} alt={t("comparison.image.before", { title: imageTitle })} onError={() => setFailed(true)} />
       {failed ? <span className={s.mediaError}>{t("comparison.image.error")}</span> : <>
         <div className={s.line} aria-hidden="true">
           <div className={s.handle}>

@@ -1,4 +1,4 @@
-import { t } from "@/shared/i18n";
+import { t } from "./i18n";
 import { fetchOrderDownloads } from "./jobs-api";
 import type { Photo } from "@/client/types/gallery";
 

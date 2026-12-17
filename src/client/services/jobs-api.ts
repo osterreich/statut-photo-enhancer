@@ -1,4 +1,4 @@
-import { t } from "@/shared/i18n";
+import { t } from "./i18n";
 import type { CreateJobResponse } from "@/client/types/upload";
 import type { Checkout } from "@/client/types/gallery";
 

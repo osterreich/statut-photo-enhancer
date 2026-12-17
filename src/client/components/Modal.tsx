@@ -1,11 +1,12 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import { t } from "@/shared/i18n";
+import { useLocale } from "./LocaleProvider";
 import s from "./Relvo.module.css";
 import { Icon } from "./Icon";
 
 export default function Modal({ title, children, close, large = false, dismissible = true }: {
   title: string; children: ReactNode; close: () => void; large?: boolean; dismissible?: boolean;
 }) {
+  const { t } = useLocale();
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const element = dialog.current!;

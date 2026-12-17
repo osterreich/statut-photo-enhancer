@@ -1,7 +1,8 @@
-import { t } from "@/shared/i18n";
+import { getTranslator, type Locale } from "@/shared/i18n";
 import type { Batch } from "@/client/types/gallery";
 
-export function exampleGallery(): Batch {
+export function exampleGallery(locale: Locale): Batch {
+  const t = getTranslator(locale);
   const rooms = [
     t("gallery.example.livingRoom"),
     t("gallery.example.hallway"),
