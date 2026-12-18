@@ -74,7 +74,8 @@
 .line {position:absolute;left:var(--split);background:var(--orange);width:4px;top:0;bottom:0;transform:translateX(-50%);z-index:2;pointer-events:none}
 .handle {position:absolute;top:51%;left:50%;transform:translate(-50%,-50%);background:var(--orange);width:clamp(44px,3.8vw,64px);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;color:#0b0b09}
 .handle svg {width:60%;height:60%;stroke-width:2.4}
-.handle span {position:absolute;color:white;font-weight:620;font-size:clamp(14px,1.38vw,22px);background:#100d0ae0;border-radius:.52em;padding:.34em .72em;line-height:1.16}
+.handle span {position:absolute;color:white;font-weight:620;font-size:clamp(14px,1.38vw,22px);background:#100d0ae0;border-radius:.52em;padding:.34em .72em;line-height:1.16;transition:opacity 180ms ease}
+.handle span[data-hidden=true] {opacity:0}
 .before {right:calc(100% + 12px)}
 .after {left:calc(100% + 12px)}
 .scene:has(input:focus-visible) .handle,.compare:has(input:focus-visible) .handle {outline:4px solid white;box-shadow:0 0 0 6px black}

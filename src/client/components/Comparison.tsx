@@ -135,9 +135,9 @@ export default function Comparison({ before, after, hero = false, title }: Props
       {failed ? <span className={s.mediaError}>{t("comparison.image.error")}</span> : <>
         <div className={s.line} aria-hidden="true">
           <div className={s.handle}>
-            {split > 22 && <span className={s.before}>{t("comparison.slider.before")}</span>}
+            <span className={s.before} data-hidden={split <= 22}>{t("comparison.slider.before")}</span>
             <Icon name="slide" />
-            {split < 78 && <span className={s.after}>{t("comparison.slider.after")}</span>}
+            <span className={s.after} data-hidden={split >= 78}>{t("comparison.slider.after")}</span>
           </div>
         </div>
         <input ref={range} type="range" min="0" max="100" step="1" value={Math.round(split)}
