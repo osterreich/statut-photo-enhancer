@@ -44,34 +44,30 @@ async function createPreview(original: Buffer): Promise<Buffer> {
   }
 
   const { data, info } = await image.raw().toBuffer({ resolveWithObject: true });
-  // Keep the 640 px watermark pattern proportional on larger previews.
-  const watermarkScale = Math.max(1, Math.max(info.width, info.height) / 640);
-  const background = { alpha: 0, b: 0, g: 0, r: 0 };
-  const watermark = await sharp(watermarkPath)
-    .resize({ width: Math.round(110 * watermarkScale), withoutEnlargement: true })
-    .ensureAlpha()
-    .rotate(-25, { background })
-    .png()
-    .toBuffer();
-  const tile = await sharp(watermark)
+  const horizontal = info.width >= info.height;
+  const longEdge = Math.max(info.width, info.height);
+  const shortEdge = Math.min(info.width, info.height);
+  const watermarkSize = Math.max(1, Math.round(Math.min(longEdge * 0.17, shortEdge / 2)));
+  const { data: watermark, info: watermarkInfo } = await sharp(watermarkPath)
     .resize({
-      width: Math.min(Math.round(218 * watermarkScale), info.width),
-      height: Math.min(Math.round(132 * watermarkScale), info.height),
-      fit: "contain",
+      width: watermarkSize,
+      height: watermarkSize,
+      fit: "inside",
       withoutEnlargement: true,
-      background,
     })
+    .ensureAlpha()
+    .rotate(-25, { background: { alpha: 0, b: 0, g: 0, r: 0 } })
     .png()
-    .toBuffer();
+    .toBuffer({ resolveWithObject: true });
 
   return sharp(data, { raw: info })
-    .composite([
-      {
-        blend: "over",
-        input: tile,
-        tile: true,
-      },
-    ])
+    .composite(
+      [0.2, 0.5, 0.8].map((position) => ({
+        input: watermark,
+        left: Math.round(info.width * (horizontal ? position : 0.5) - watermarkInfo.width / 2),
+        top: Math.round(info.height * (horizontal ? 0.5 : position) - watermarkInfo.height / 2),
+      })),
+    )
     .jpeg(PREVIEW_JPEG_OPTIONS)
     .toBuffer();
 }
