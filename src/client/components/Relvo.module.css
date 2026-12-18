@@ -149,6 +149,21 @@
 .inside ol {padding-left:22px;list-style:decimal}
 .inside li+li {margin-top:8px}
 .inside progress {width:100%;accent-color:var(--orange)}
+.processingProgress {position:relative;overflow:hidden}
+.processingProgress progress {display:block}
+@media (prefers-reduced-motion:no-preference) {
+  .processingProgress::after {
+    content:"";
+    position:absolute;
+    inset:0;
+    background:linear-gradient(90deg,transparent 35%,#fff9 50%,transparent 65%);
+    animation:processingSweep 1.8s linear -.45s infinite;
+  }
+}
+@keyframes processingSweep {
+  from {transform:translateX(-65%)}
+  to {transform:translateX(65%)}
+}
 .menuList {flex-direction:column;align-items:start;gap:24px;font-size:20px}
 .uploadGrid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
 .uploadGrid div {position:relative}

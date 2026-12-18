@@ -313,10 +313,14 @@ export default function Relvo({ history = false, initialJobId, payment, buildLab
           <button className={s.action} disabled={!files.length} onClick={() => void processPhotos()}>{t("upload.actions.process")} <Icon name="right"/></button>
         </>}
         {visiblePanel === "wait" && (submitting ? <>
-          <progress aria-label={t("processing.progress.uploadLabel")} max={files.length || 1} value={uploaded}/>
+          <div className={s.processingProgress}>
+            <progress aria-label={t("processing.progress.uploadLabel")} max={files.length || 1} value={uploaded}/>
+          </div>
           <p role="status">{t("processing.progress.uploaded", { uploaded, total: files.length })}</p>
         </> : <>
-          <progress aria-label={t("processing.progress.editLabel")} max={job?.totalPhotos || 1} value={(job?.completedPhotos ?? 0) + (job?.failedPhotos ?? 0)}/>
+          <div className={s.processingProgress}>
+            <progress aria-label={t("processing.progress.editLabel")} max={job?.totalPhotos || 1} value={(job?.completedPhotos ?? 0) + (job?.failedPhotos ?? 0)}/>
+          </div>
           <p role="status">{job ? t("processing.progress.completed", { completed: job.completedPhotos, total: job.totalPhotos }) : t("processing.status.loading")}</p>
           {jobsError && <p role="alert">{jobsError}</p>}
           <Link className={s.secondary} href="/moje-zdjecia">{t("processing.actions.viewLater")}</Link>
