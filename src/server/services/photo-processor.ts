@@ -55,8 +55,8 @@ async function createPreview(original: Buffer): Promise<Buffer> {
     .toBuffer();
   const tile = await sharp(watermark)
     .resize({
-      width: Math.min(Math.round(436 * watermarkScale), info.width),
-      height: Math.min(Math.round(264 * watermarkScale), info.height),
+      width: Math.min(Math.round(218 * watermarkScale), info.width),
+      height: Math.min(Math.round(132 * watermarkScale), info.height),
       fit: "contain",
       withoutEnlargement: true,
       background,
