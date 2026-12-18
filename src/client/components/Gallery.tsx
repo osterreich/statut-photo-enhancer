@@ -162,7 +162,8 @@ export default function Gallery({ batch, reset, refresh, payment, unitAmount }: 
           {chargedPrice && t("gallery.confirm.breakdownItem", { item: chargedPrice })}
         </p>
         <h2>{t("gallery.summary.total", { total: formattedTotal })}</h2>
-        <p>{example ? t("gallery.confirm.exampleDescription") : t("gallery.confirm.description")}</p>
+        {example ? <p>{t("gallery.confirm.exampleDescription")}</p> :
+          ids.length < photos.length && <p>{t("gallery.confirm.description")}</p>}
         <button className={s.action} onClick={() => void submit()}>{example ? t("gallery.confirm.downloadExample") : total ? t("gallery.confirm.pay") : t("gallery.confirm.download")}</button>
       </Modal>}
     </main>
