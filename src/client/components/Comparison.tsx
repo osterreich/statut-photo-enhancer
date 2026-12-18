@@ -129,20 +129,20 @@ export default function Comparison({ before, after, hero = false, title }: Props
     <div className={hero ? s.scene : s.compare} style={position}>
       {/* Blob URLs and signed image URLs should bypass the Next.js image proxy. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img ref={edited} src={after} alt={t("comparison.image.after", { title: imageTitle })} onError={() => setFailed(true)} />
-      {/* eslint-disable-next-line @next/next/no-img-element */}
       <img ref={original} src={before} alt={t("comparison.image.before", { title: imageTitle })} onError={() => setFailed(true)} />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img ref={edited} src={after} alt={t("comparison.image.after", { title: imageTitle })} onError={() => setFailed(true)} />
       {failed ? <span className={s.mediaError}>{t("comparison.image.error")}</span> : <>
         <div className={s.line} aria-hidden="true">
           <div className={s.handle}>
-            <span className={s.before} data-hidden={split <= 22}>{t("comparison.slider.before")}</span>
+            <span className={s.after} data-hidden={split <= 22}>{t("comparison.slider.after")}</span>
             <Icon name="slide" />
-            <span className={s.after} data-hidden={split >= 78}>{t("comparison.slider.after")}</span>
+            <span className={s.before} data-hidden={split >= 78}>{t("comparison.slider.before")}</span>
           </div>
         </div>
         <input ref={range} type="range" min="0" max="100" step="1" value={Math.round(split)}
           aria-label={t("comparison.slider.label")}
-          aria-valuetext={t("comparison.slider.value", { percent: Math.round(split) })}
+          aria-valuetext={t("comparison.slider.value", { percent: 100 - Math.round(split) })}
           onPointerDown={takeControl} onFocus={takeControl}
           onChange={event => { takeControl(); updateSplit(Number(event.target.value)); }} />
       </>}
