@@ -19,7 +19,7 @@ import {
 const DEFAULT_WATERMARK_PATH = path.join(
   process.cwd(),
   "public",
-  "watermark.png",
+  "watermark_relvo.png",
 );
 
 function getWatermarkPath(): string {
@@ -41,20 +41,31 @@ async function createPreview(original: Buffer): Promise<Buffer> {
     return image.jpeg({ quality: 82 }).toBuffer();
   }
 
+  const background = { alpha: 0, b: 0, g: 0, r: 0 };
   const watermark = await sharp(watermarkPath)
     .resize({ width: 110, withoutEnlargement: true })
     .ensureAlpha()
-    .rotate(-25, {
-      background: { alpha: 0, b: 0, g: 0, r: 0 },
+    .rotate(-25, { background })
+    .png()
+    .toBuffer();
+  const { data, info } = await image.raw().toBuffer({ resolveWithObject: true });
+  const tile = await sharp(watermark)
+    .resize({
+      // Double the previous spacing on both axes.
+      width: Math.min(218, info.width),
+      height: Math.min(132, info.height),
+      fit: "contain",
+      withoutEnlargement: true,
+      background,
     })
     .png()
     .toBuffer();
 
-  return image
+  return sharp(data, { raw: info })
     .composite([
       {
         blend: "over",
-        input: watermark,
+        input: tile,
         tile: true,
       },
     ])
