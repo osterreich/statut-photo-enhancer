@@ -21,6 +21,8 @@ const DEFAULT_WATERMARK_PATH = path.join(
   "public",
   "watermark_relvo.png",
 );
+const PREVIEW_MAX_EDGE = 1600;
+const PREVIEW_JPEG_OPTIONS = { quality: 92, chromaSubsampling: "4:4:4" };
 
 function getWatermarkPath(): string {
   return process.env.WATERMARK_PATH?.trim() || DEFAULT_WATERMARK_PATH;
@@ -31,29 +33,30 @@ async function createPreview(original: Buffer): Promise<Buffer> {
     .rotate()
     .resize({
       fit: "inside",
-      height: 640,
+      height: PREVIEW_MAX_EDGE,
       withoutEnlargement: true,
-      width: 640,
+      width: PREVIEW_MAX_EDGE,
     });
   const watermarkPath = getWatermarkPath();
 
   if (!fs.existsSync(watermarkPath)) {
-    return image.jpeg({ quality: 82 }).toBuffer();
+    return image.jpeg(PREVIEW_JPEG_OPTIONS).toBuffer();
   }
 
+  const { data, info } = await image.raw().toBuffer({ resolveWithObject: true });
+  // Keep the 640 px watermark pattern proportional on larger previews.
+  const watermarkScale = Math.max(1, Math.max(info.width, info.height) / 640);
   const background = { alpha: 0, b: 0, g: 0, r: 0 };
   const watermark = await sharp(watermarkPath)
-    .resize({ width: 110, withoutEnlargement: true })
+    .resize({ width: Math.round(110 * watermarkScale), withoutEnlargement: true })
     .ensureAlpha()
     .rotate(-25, { background })
     .png()
     .toBuffer();
-  const { data, info } = await image.raw().toBuffer({ resolveWithObject: true });
   const tile = await sharp(watermark)
     .resize({
-      // Double the previous spacing on both axes.
-      width: Math.min(218, info.width),
-      height: Math.min(132, info.height),
+      width: Math.min(Math.round(436 * watermarkScale), info.width),
+      height: Math.min(Math.round(264 * watermarkScale), info.height),
       fit: "contain",
       withoutEnlargement: true,
       background,
@@ -69,7 +72,7 @@ async function createPreview(original: Buffer): Promise<Buffer> {
         tile: true,
       },
     ])
-    .jpeg({ quality: 82 })
+    .jpeg(PREVIEW_JPEG_OPTIONS)
     .toBuffer();
 }
 
